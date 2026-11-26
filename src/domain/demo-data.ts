@@ -47,8 +47,11 @@ const ENTERTAINMENT = ["Starlight Cinema", "Riverside Bowling", "Gallery Nine"];
 
 const SALARY = 2_180_00;
 const RENT = 1_450_00;
+/** Moved to savings every payday. */
 const SAVINGS_TRANSFER = 400_00;
-const ATM_WITHDRAWAL = 100_00;
+/** Cash level below which the household visits an ATM. */
+const ATM_THRESHOLD = 25_00;
+const ATM_AMOUNTS = [60_00, 80_00, 100_00];
 /** Savings interest, 4% a year expressed as basis points. */
 const SAVINGS_RATE_BPS = 400;
 
@@ -164,7 +167,6 @@ export function generateDemoData(options: DemoDataOptions = {}): DemoData {
   // Paid every other Friday, starting with the first Friday on or after `start`.
   let payday = start;
   while (dayOfWeek(payday) !== 5) payday = addDays(payday, 1);
-  let paychecks = 0;
   let nextFuel = addDays(start, rng.int(0, 6));
 
   for (let date = start; compareDates(date, end) <= 0; date = addDays(date, 1)) {
@@ -176,12 +178,14 @@ export function generateDemoData(options: DemoDataOptions = {}): DemoData {
 
     if (date === payday) {
       emit(ids.checking, date, SALARY, "Fernleaf Studio Payroll", "cat_salary", "Direct deposit");
-      paychecks += 1;
-      if (paychecks % 2 === 0) transfer(ids.checking, ids.savings, SAVINGS_TRANSFER, date, "Savings plan");
+      transfer(ids.checking, ids.savings, SAVINGS_TRANSFER, date, "Savings plan");
       payday = addDays(payday, 14);
     }
     if (day === 1) emit(ids.checking, date, -RENT, "Maple Court Apartments", "cat_rent", "Monthly rent");
-    if (day === 2) transfer(ids.checking, ids.cash, ATM_WITHDRAWAL, date, "ATM withdrawal");
+    // Top up the wallet at an ATM when it runs low, like people actually do.
+    if (balance(ids.cash) < ATM_THRESHOLD && rng.chance(0.5)) {
+      transfer(ids.checking, ids.cash, rng.pick(ATM_AMOUNTS), date, "ATM withdrawal");
+    }
     if (day === 3) emit(ids.card, date, -15_49, "StreamBox", "cat_subscriptions");
     if (day === 5) emit(ids.checking, date, -39_00, "Ironworks Gym", "cat_fitness");
     if (day === 8) emit(ids.card, date, -45_00, "Lumen Mobile", "cat_phone");

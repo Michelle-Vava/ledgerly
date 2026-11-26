@@ -1,0 +1,86 @@
+/**
+ * Database schema. Mirrors the domain types in src/domain/types.ts.
+ *
+ * Conventions:
+ * - Money is INTEGER minor units, never REAL.
+ * - Calendar dates are TEXT "YYYY-MM-DD"; timestamps are TEXT ISO 8601.
+ * - Booleans are INTEGER 0/1 (SQLite has no boolean type).
+ *
+ * After changing this file, run `npm run db:generate` to write a new
+ * migration into /drizzle, and commit the migration with the change.
+ */
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+// Relative imports on purpose: drizzle-kit loads this file outside Next.js
+// and does not resolve the "@/" path alias.
+import { ACCOUNT_TYPES } from "../domain/types";
+import { CURRENCIES, type CurrencyCode } from "../lib/money";
+
+const CURRENCY_CODES = Object.keys(CURRENCIES) as [CurrencyCode, ...CurrencyCode[]];
+
+export const accounts = sqliteTable("accounts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type", { enum: ACCOUNT_TYPES }).notNull(),
+  currency: text("currency", { enum: CURRENCY_CODES }).notNull(),
+  openingBalance: integer("opening_balance").notNull(),
+  openingDate: text("opening_date").notNull(),
+  institution: text("institution"),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+});
+
+export const categories = sqliteTable("categories", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  group: text("group_name").notNull(),
+  kind: text("kind", { enum: ["income", "expense"] }).notNull(),
+  color: text("color").notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+});
+
+export const transactions = sqliteTable(
+  "transactions",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "restrict" }),
+    date: text("date").notNull(),
+    amount: integer("amount").notNull(),
+    payee: text("payee").notNull(),
+    memo: text("memo").notNull().default(""),
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+    status: text("status", { enum: ["pending", "cleared", "reconciled"] }).notNull(),
+    transferGroupId: text("transfer_group_id"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    // The account register: one account's rows in date order.
+    index("transactions_account_date_idx").on(t.accountId, t.date),
+    // Reports across all accounts for a date range.
+    index("transactions_date_idx").on(t.date),
+    index("transactions_category_idx").on(t.categoryId),
+    index("transactions_transfer_idx").on(t.transferGroupId),
+  ],
+);
+
+export const transactionSplits = sqliteTable(
+  "transaction_splits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    /** Keeps splits in the order the user entered them. */
+    position: integer("position").notNull(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    amount: integer("amount").notNull(),
+    memo: text("memo").notNull().default(""),
+  },
+  (t) => [
+    uniqueIndex("transaction_splits_position_idx").on(t.transactionId, t.position),
+    index("transaction_splits_category_idx").on(t.categoryId),
+  ],
+);
