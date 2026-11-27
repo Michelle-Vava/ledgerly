@@ -7,6 +7,7 @@
  */
 import {
   addDays,
+  addMonths,
   compareDates,
   dayOfWeek,
   daysInMonth,
@@ -54,6 +55,40 @@ const ATM_THRESHOLD = 25_00;
 const ATM_AMOUNTS = [60_00, 80_00, 100_00];
 /** Savings interest, 4% a year expressed as basis points. */
 const SAVINGS_RATE_BPS = 400;
+
+/**
+ * Monthly budgets for the demo household, one set per month in the range.
+ * Some are deliberately tight (groceries, dining) so the budget page shows
+ * every state: comfortably under, nearly used up, and over.
+ */
+export const DEMO_BUDGETS: Record<string, number> = {
+  cat_rent: 1_450_00,
+  cat_utilities: 120_00,
+  cat_internet: 65_00,
+  cat_phone: 45_00,
+  cat_groceries: 750_00,
+  cat_dining: 300_00,
+  cat_coffee: 50_00,
+  cat_fuel: 150_00,
+  cat_transit: 90_00,
+  cat_subscriptions: 16_00,
+  cat_fitness: 39_00,
+  cat_shopping: 150_00,
+  cat_entertainment: 50_00,
+};
+
+/** Categories whose leftover money carries into the next month in the demo. */
+export const DEMO_ROLLOVER_CATEGORIES = ["cat_groceries", "cat_shopping"] as const;
+
+export function generateDemoBudgets(options: Pick<DemoDataOptions, "start" | "end"> = {}): { month: string; categoryId: string; amount: number }[] {
+  const start = (options.start ?? "2025-06-01").slice(0, 7);
+  const end = (options.end ?? "2026-11-30").slice(0, 7);
+  const rows: { month: string; categoryId: string; amount: number }[] = [];
+  for (let date = `${start}-01`; date.slice(0, 7) <= end; date = addMonths(date, 1)) {
+    for (const [categoryId, amount] of Object.entries(DEMO_BUDGETS)) rows.push({ month: date.slice(0, 7), categoryId, amount });
+  }
+  return rows;
+}
 
 export function generateDemoData(options: DemoDataOptions = {}): DemoData {
   const seed = options.seed ?? 20250601;

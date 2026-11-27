@@ -15,6 +15,20 @@
       "when": 1795743082325,
       "tag": "0001_wet_galactus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795744284490,
+      "tag": "0002_robust_azazel",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795744883177,
+      "tag": "0003_tiresome_snowbird",
+      "breakpoints": true
     }
   ]
 }

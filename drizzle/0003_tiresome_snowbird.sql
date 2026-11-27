@@ -1,0 +1,20 @@
+CREATE TABLE `recurring_schedules` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`kind` text NOT NULL,
+	`account_id` text NOT NULL,
+	`to_account_id` text,
+	`amount` integer NOT NULL,
+	`category_id` text,
+	`memo` text DEFAULT '' NOT NULL,
+	`unit` text NOT NULL,
+	`interval` integer NOT NULL,
+	`start_date` text NOT NULL,
+	`end_date` text,
+	`weekend_rule` text DEFAULT 'none' NOT NULL,
+	`next_index` integer DEFAULT 0 NOT NULL,
+	`created_at` text NOT NULL,
+	FOREIGN KEY (`account_id`) REFERENCES `accounts`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`to_account_id`) REFERENCES `accounts`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON UPDATE no action ON DELETE set null
+);

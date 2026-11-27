@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { RuleAssignment, ValidRuleInput } from "@/domain/rules";
 import type { Category, CategoryRule } from "@/domain/types";
 import type { Db } from "./client";
-import { categories, categoryRules, transactionSplits, transactions } from "./schema";
+import { budgets, categories, categoryRules, transactionSplits, transactions } from "./schema";
 
 /* ---------- Categories ---------- */
 
@@ -51,6 +51,13 @@ export function mergeCategories(db: Db, fromId: string, intoId: string): { moved
       db.update(transactions).set({ categoryId: intoId }).where(eq(transactions.categoryId, fromId)).run().changes +
       db.update(transactionSplits).set({ categoryId: intoId }).where(eq(transactionSplits.categoryId, fromId)).run().changes;
     db.update(categoryRules).set({ categoryId: intoId }).where(eq(categoryRules.categoryId, fromId)).run();
+    // Budgets add up: $50 for Coffee plus $300 for Dining becomes $350 for Dining.
+    db.run(sql`
+      insert into ${budgets} (month, category_id, amount)
+      select month, ${intoId}, amount from ${budgets} where category_id = ${fromId}
+      on conflict (month, category_id) do update set amount = ${budgets}.amount + excluded.amount
+    `);
+    // The old category's own budget rows and settings go with it (ON DELETE CASCADE).
     db.delete(categories).where(eq(categories.id, fromId)).run();
     return { moved };
   });

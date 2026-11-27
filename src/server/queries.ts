@@ -8,7 +8,14 @@ import { getTransactionGroup, listAccounts, listCategories, listTransactions } f
 import { toFormValues, type TransactionFormValues } from "@/domain/transaction-form";
 import { categoryUsage, listRules } from "@/db/category-repository";
 import { describeRule, planRuleApplication, ruleMatches, suggestRules, type RuleSuggestion } from "@/domain/rules";
-import { ACCOUNT_TYPE_INFO, type Account, type Category, type CategoryRule, type Transaction } from "@/domain/types";
+import {
+  ACCOUNT_TYPE_INFO,
+  type Account,
+  type Category,
+  type CategoryRule,
+  type RecurringSchedule,
+  type Transaction,
+} from "@/domain/types";
 import {
   buildRegister,
   categoryLabel,
@@ -23,7 +30,31 @@ import {
   type FilterTotals,
   type TransactionFilter,
 } from "@/domain/transaction-filter";
-import { todayISO, type ISODate } from "@/lib/dates";
+import { addDays, monthKey, todayISO, type ISODate } from "@/lib/dates";
+import { listSchedules } from "@/db/recurring-repository";
+import { balancesByAccount } from "@/domain/balances";
+import {
+  describeFrequency,
+  detectRecurring,
+  findLikelyPayment,
+  forecastBalances,
+  nextOccurrence,
+  pendingOccurrences,
+  type AccountForecast,
+  type Occurrence,
+  type ScheduleSuggestion,
+} from "@/domain/recurring";
+import { listBudgets, listRolloverCategoryIds } from "@/db/budget-repository";
+import {
+  averageSpending,
+  budgetCurrency,
+  buildBudgetMonth,
+  isMonthKey,
+  monthlyActivity,
+  shiftMonth,
+  type BudgetMonth,
+  type MonthKey,
+} from "@/domain/budgets";
 import type { CurrencyCode } from "@/lib/money";
 import { getDb } from "./db";
 
@@ -217,6 +248,122 @@ export async function getRulesView(): Promise<RulesView> {
     categories,
     pending: planRuleApplication(rules, transactions).length,
     suggestions: suggestRules(transactions, rules).map((s) => ({ ...s, category: categoryMap.get(s.categoryId) })),
+  };
+}
+
+export interface BudgetView {
+  budget: BudgetMonth;
+  currentMonth: MonthKey;
+  /** Three-month average spending per category, for "fill from average". */
+  averages: Record<string, number>;
+  hasPreviousBudgets: boolean;
+}
+
+export async function getBudgetView(requestedMonth: string | undefined): Promise<BudgetView> {
+  await connection();
+  const db = getDb();
+  const currentMonth = monthKey(todayISO());
+  const month = isMonthKey(requestedMonth) ? requestedMonth : currentMonth;
+
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const currency = budgetCurrency(accounts);
+  const activity = monthlyActivity(listTransactions(db), accounts, currency);
+  const budgets = listBudgets(db);
+
+  const budget = buildBudgetMonth({
+    month,
+    currency,
+    categories,
+    budgets,
+    rolloverCategoryIds: listRolloverCategoryIds(db),
+    activity,
+  });
+  const averages: Record<string, number> = {};
+  for (const line of budget.lines) averages[line.category.id] = averageSpending(activity, line.category.id, month, currency);
+
+  return {
+    budget,
+    currentMonth,
+    averages,
+    hasPreviousBudgets: budgets.some((b) => b.month === shiftMonth(month, -1)),
+  };
+}
+
+export const UPCOMING_DAYS = 30;
+
+export interface UpcomingItem {
+  schedule: RecurringSchedule;
+  occurrence: Occurrence;
+  account: Account;
+  toAccount: Account | null;
+  overdue: boolean;
+  /** An already-entered transaction that looks like this payment. */
+  likelyPayment: Transaction | null;
+}
+
+export interface RecurringView {
+  today: ISODate;
+  upcoming: UpcomingItem[];
+  schedules: { schedule: RecurringSchedule; frequency: string; next: Occurrence | null; account: Account | undefined; category: Category | undefined }[];
+  forecast: (AccountForecast & { account: Account })[];
+  suggestions: (ScheduleSuggestion & { account: Account | undefined })[];
+  accounts: Account[];
+  categories: Category[];
+}
+
+export async function getRecurringView(): Promise<RecurringView> {
+  await connection();
+  const db = getDb();
+  const today = todayISO();
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const schedules = listSchedules(db);
+  const transactions = listTransactions(db);
+  const until = addDays(today, UPCOMING_DAYS);
+
+  // Each existing payment can explain at most one occurrence.
+  const claimed = new Set<string>();
+  const upcoming: UpcomingItem[] = [];
+  for (const schedule of schedules) {
+    for (const occ of pendingOccurrences(schedule, until)) {
+      const likelyPayment = findLikelyPayment(schedule, occ, transactions, claimed);
+      if (likelyPayment) claimed.add(likelyPayment.id);
+      upcoming.push({
+        schedule,
+        occurrence: occ,
+        account: accountMap.get(schedule.accountId)!,
+        toAccount: schedule.toAccountId ? (accountMap.get(schedule.toAccountId) ?? null) : null,
+        overdue: occ.due < today,
+        likelyPayment,
+      });
+    }
+  }
+  upcoming.sort((a, b) => a.occurrence.due.localeCompare(b.occurrence.due) || a.schedule.name.localeCompare(b.schedule.name));
+
+  return {
+    today,
+    upcoming,
+    schedules: schedules.map((schedule) => ({
+      schedule,
+      frequency: describeFrequency(schedule),
+      next: nextOccurrence(schedule),
+      account: accountMap.get(schedule.accountId),
+      category: schedule.categoryId ? categoryMap.get(schedule.categoryId) : undefined,
+    })),
+    forecast: forecastBalances(
+      accounts.filter((a) => !a.archived),
+      balancesByAccount(accounts, transactions),
+      schedules,
+      today,
+      UPCOMING_DAYS,
+      (a) => ACCOUNT_TYPE_INFO[a.type].liability,
+    ).map((f) => ({ ...f, account: accountMap.get(f.accountId)! })),
+    suggestions: detectRecurring(transactions, schedules, today).map((s) => ({ ...s, account: accountMap.get(s.accountId) })),
+    accounts: accounts.filter((a) => !a.archived),
+    categories: categories.filter((c) => !c.archived),
   };
 }
 

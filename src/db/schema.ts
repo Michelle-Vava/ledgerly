@@ -9,10 +9,18 @@
  * After changing this file, run `npm run db:generate` to write a new
  * migration into /drizzle, and commit the migration with the change.
  */
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 // Relative imports on purpose: drizzle-kit loads this file outside Next.js
 // and does not resolve the "@/" path alias.
-import { ACCOUNT_TYPES, RULE_DIRECTIONS, RULE_FIELDS, RULE_OPERATORS } from "../domain/types";
+import {
+  ACCOUNT_TYPES,
+  RECURRENCE_UNITS,
+  RULE_DIRECTIONS,
+  RULE_FIELDS,
+  RULE_OPERATORS,
+  SCHEDULE_KINDS,
+  WEEKEND_RULES,
+} from "../domain/types";
 import { CURRENCIES, type CurrencyCode } from "../lib/money";
 
 const CURRENCY_CODES = Object.keys(CURRENCIES) as [CurrencyCode, ...CurrencyCode[]];
@@ -84,6 +92,48 @@ export const categoryRules = sqliteTable(
   },
   (t) => [index("category_rules_priority_idx").on(t.priority)],
 );
+
+export const recurringSchedules = sqliteTable("recurring_schedules", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: SCHEDULE_KINDS }).notNull(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "cascade" }),
+  toAccountId: text("to_account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+  memo: text("memo").notNull().default(""),
+  unit: text("unit", { enum: RECURRENCE_UNITS }).notNull(),
+  interval: integer("interval").notNull(),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date"),
+  weekendRule: text("weekend_rule", { enum: WEEKEND_RULES }).notNull().default("none"),
+  nextIndex: integer("next_index").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+/** How much is planned for one category in one month ("2026-11"). */
+export const budgets = sqliteTable(
+  "budgets",
+  {
+    month: text("month").notNull(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.month, t.categoryId] })],
+);
+
+/** Per-category budget behaviour that does not change month to month. */
+export const budgetSettings = sqliteTable("budget_settings", {
+  categoryId: text("category_id")
+    .primaryKey()
+    .references(() => categories.id, { onDelete: "cascade" }),
+  /** Carry leftover money (or overspending) into the next month. */
+  rollover: integer("rollover", { mode: "boolean" }).notNull().default(false),
+});
 
 export const transactionSplits = sqliteTable(
   "transaction_splits",

@@ -85,6 +85,45 @@ export interface CategoryRule {
   createdAt: string;
 }
 
+/* ---------- Recurring schedules ---------- */
+
+export const RECURRENCE_UNITS = ["day", "week", "month", "year"] as const;
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
+
+/** What to do when a due date lands on a Saturday or Sunday. */
+export const WEEKEND_RULES = ["none", "before", "after"] as const;
+export type WeekendRule = (typeof WEEKEND_RULES)[number];
+
+export const SCHEDULE_KINDS = ["expense", "income", "transfer"] as const;
+export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
+
+/**
+ * A bill, paycheck or transfer that repeats. Occurrence n falls on
+ * startDate + n × interval units; `nextIndex` is the first occurrence not
+ * yet entered or skipped, so handled occurrences are never offered again.
+ */
+export interface RecurringSchedule {
+  id: string;
+  /** Used as the payee of the transactions it creates. */
+  name: string;
+  kind: ScheduleKind;
+  accountId: string;
+  /** Transfers only. */
+  toAccountId: string | null;
+  /** Positive minor units; `kind` gives the direction. */
+  amount: number;
+  categoryId: string | null;
+  memo: string;
+  unit: RecurrenceUnit;
+  /** Every `interval` units: 2 with "week" means every other week. */
+  interval: number;
+  startDate: ISODate;
+  endDate: ISODate | null;
+  weekendRule: WeekendRule;
+  nextIndex: number;
+  createdAt: string;
+}
+
 /* ---------- Transactions ---------- */
 
 export type TransactionStatus = "pending" | "cleared" | "reconciled";
