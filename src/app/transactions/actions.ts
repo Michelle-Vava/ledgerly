@@ -15,6 +15,8 @@ import {
   safeReturnPath,
   type FormErrors,
 } from "@/domain/transaction-form";
+import { listRules } from "@/db/category-repository";
+import { findMatchingRule, isRuleEligible } from "@/domain/rules";
 import { getDb } from "@/server/db";
 
 export interface TransactionFormState {
@@ -65,11 +67,19 @@ export async function saveTransaction(
   );
   if (!result.ok) return { errors: result.errors };
 
+  // Left as "Uncategorized"? Let the rules fill it in, the same way imports will.
+  const rules = listRules(db);
+  const toSave = result.transactions.map((tx) => {
+    if (!isRuleEligible(tx)) return tx;
+    const rule = findMatchingRule(rules, tx);
+    return rule ? { ...tx, categoryId: rule.categoryId } : tx;
+  });
+
   try {
     replaceTransactions(
       db,
       existing.map((t) => t.id),
-      result.transactions,
+      toSave,
     );
   } catch (error) {
     if (error instanceof LedgerValidationError) {

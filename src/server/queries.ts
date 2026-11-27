@@ -6,7 +6,9 @@
 import { connection } from "next/server";
 import { getTransactionGroup, listAccounts, listCategories, listTransactions } from "@/db/repository";
 import { toFormValues, type TransactionFormValues } from "@/domain/transaction-form";
-import { ACCOUNT_TYPE_INFO, type Account, type Category, type Transaction } from "@/domain/types";
+import { categoryUsage, listRules } from "@/db/category-repository";
+import { describeRule, planRuleApplication, ruleMatches, suggestRules, type RuleSuggestion } from "@/domain/rules";
+import { ACCOUNT_TYPE_INFO, type Account, type Category, type CategoryRule, type Transaction } from "@/domain/types";
 import {
   buildRegister,
   categoryLabel,
@@ -155,6 +157,66 @@ export async function getTransactionForEdit(id: string): Promise<TransactionEdit
     rows,
     values: toFormValues(rows, allAccounts),
     locked: rows.some((r) => r.status === "reconciled"),
+  };
+}
+
+export interface CategoriesView {
+  categories: Category[];
+  /** Transactions plus split lines using each category. */
+  usage: Record<string, number>;
+  rulesPerCategory: Record<string, number>;
+}
+
+export async function getCategoriesView(): Promise<CategoriesView> {
+  await connection();
+  const db = getDb();
+  const rulesPerCategory: Record<string, number> = {};
+  for (const r of listRules(db)) rulesPerCategory[r.categoryId] = (rulesPerCategory[r.categoryId] ?? 0) + 1;
+  return {
+    categories: listCategories(db),
+    usage: Object.fromEntries(categoryUsage(db)),
+    rulesPerCategory,
+  };
+}
+
+export interface RuleRow {
+  rule: CategoryRule;
+  description: string;
+  category: Category | undefined;
+  /** Past transactions this rule matches, whatever their current category. */
+  matches: number;
+}
+
+export interface RulesView {
+  rows: RuleRow[];
+  accounts: Account[];
+  categories: Category[];
+  /** Uncategorized transactions the rules would categorize right now. */
+  pending: number;
+  suggestions: (RuleSuggestion & { category: Category | undefined })[];
+}
+
+export async function getRulesView(): Promise<RulesView> {
+  await connection();
+  const db = getDb();
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const rules = listRules(db);
+  const transactions = listTransactions(db);
+
+  return {
+    rows: rules.map((rule) => ({
+      rule,
+      description: describeRule(rule, accountMap),
+      category: categoryMap.get(rule.categoryId),
+      matches: transactions.filter((t) => ruleMatches({ ...rule, enabled: true }, t)).length,
+    })),
+    accounts,
+    categories,
+    pending: planRuleApplication(rules, transactions).length,
+    suggestions: suggestRules(transactions, rules).map((s) => ({ ...s, category: categoryMap.get(s.categoryId) })),
   };
 }
 

@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 export const NAV_ITEMS = [
   { href: "/accounts", label: "Accounts" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/categories", label: "Categories" },
+  { href: "/rules", label: "Rules" },
 ] as const;
 
 const base = "block rounded-md px-3 py-2 text-sm font-medium transition-colors";

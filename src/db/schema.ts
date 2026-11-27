@@ -12,7 +12,7 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 // Relative imports on purpose: drizzle-kit loads this file outside Next.js
 // and does not resolve the "@/" path alias.
-import { ACCOUNT_TYPES } from "../domain/types";
+import { ACCOUNT_TYPES, RULE_DIRECTIONS, RULE_FIELDS, RULE_OPERATORS } from "../domain/types";
 import { CURRENCIES, type CurrencyCode } from "../lib/money";
 
 const CURRENCY_CODES = Object.keys(CURRENCIES) as [CurrencyCode, ...CurrencyCode[]];
@@ -62,6 +62,27 @@ export const transactions = sqliteTable(
     index("transactions_category_idx").on(t.categoryId),
     index("transactions_transfer_idx").on(t.transferGroupId),
   ],
+);
+
+export const categoryRules = sqliteTable(
+  "category_rules",
+  {
+    id: text("id").primaryKey(),
+    field: text("field", { enum: RULE_FIELDS }).notNull(),
+    operator: text("operator", { enum: RULE_OPERATORS }).notNull(),
+    pattern: text("pattern").notNull(),
+    caseSensitive: integer("case_sensitive", { mode: "boolean" }).notNull().default(false),
+    direction: text("direction", { enum: RULE_DIRECTIONS }).notNull().default("any"),
+    // Rules belong to their account and category: delete those, the rule goes too.
+    accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    priority: integer("priority").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("category_rules_priority_idx").on(t.priority)],
 );
 
 export const transactionSplits = sqliteTable(

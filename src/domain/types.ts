@@ -54,6 +54,37 @@ export interface Category {
   archived: boolean;
 }
 
+/* ---------- Categorization rules ---------- */
+
+export const RULE_FIELDS = ["payee", "memo"] as const;
+export type RuleField = (typeof RULE_FIELDS)[number];
+
+export const RULE_OPERATORS = ["contains", "equals", "starts_with", "regex"] as const;
+export type RuleOperator = (typeof RULE_OPERATORS)[number];
+
+export const RULE_DIRECTIONS = ["any", "outflow", "inflow"] as const;
+export type RuleDirection = (typeof RULE_DIRECTIONS)[number];
+
+/**
+ * "When the payee contains 'Corner Pantry', categorize as Groceries."
+ * Rules are checked in `priority` order (lowest first); the first match wins.
+ */
+export interface CategoryRule {
+  id: string;
+  field: RuleField;
+  operator: RuleOperator;
+  pattern: string;
+  caseSensitive: boolean;
+  /** Only money out, only money in, or either. */
+  direction: RuleDirection;
+  /** Limit the rule to one account, or null for all accounts. */
+  accountId: string | null;
+  categoryId: string;
+  priority: number;
+  enabled: boolean;
+  createdAt: string;
+}
+
 /* ---------- Transactions ---------- */
 
 export type TransactionStatus = "pending" | "cleared" | "reconciled";
