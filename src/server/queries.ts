@@ -34,6 +34,22 @@ import { addDays, monthKey, todayISO, type ISODate } from "@/lib/dates";
 import { listSchedules } from "@/db/recurring-repository";
 import { listImportBatches, listImportProfiles, type ImportBatch } from "@/db/import-repository";
 import type { ImportMapping } from "@/domain/csv-import";
+import {
+  isReportRange,
+  monthlyFlows,
+  netWorthByMonth,
+  previousPeriod,
+  resolveRange,
+  spendingByCategory,
+  summarize,
+  topPayees,
+  type CategorySpend,
+  type MonthFlow,
+  type NetWorthPoint,
+  type PayeeSpend,
+  type PeriodSummary,
+  type ReportRange,
+} from "@/domain/reports";
 import { balancesByAccount } from "@/domain/balances";
 import {
   describeFrequency,
@@ -384,6 +400,50 @@ export async function getImportView(): Promise<ImportView> {
     accounts: accounts.filter((a) => !a.archived),
     profiles: listImportProfiles(db),
     batches: listImportBatches(db).map((b) => ({ ...b, account: accountMap.get(b.accountId) })),
+  };
+}
+
+export interface ReportsView {
+  range: ReportRange;
+  months: MonthKey[];
+  currency: CurrencyCode;
+  flows: MonthFlow[];
+  summary: PeriodSummary;
+  previous: PeriodSummary | null;
+  categories: CategorySpend[];
+  netWorth: NetWorthPoint[];
+  payees: PayeeSpend[];
+  excludedCurrencies: CurrencyCode[];
+}
+
+export async function getReportsView(requested: string | undefined): Promise<ReportsView> {
+  await connection();
+  const db = getDb();
+  const range: ReportRange = isReportRange(requested) ? requested : "12m";
+  const today = todayISO();
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const transactions = listTransactions(db);
+  const currency = budgetCurrency(accounts);
+  const firstDate = transactions.reduce<string | null>((min, t) => (min === null || t.date < min ? t.date : min), null);
+  const months = resolveRange(range, monthKey(today), firstDate ? monthKey(firstDate) : null);
+  const flows = monthlyFlows(transactions, accounts, categories, currency, months);
+  const before = previousPeriod(months);
+  // Compare only when the data covers the whole earlier period; a half-empty
+  // comparison would show a misleading jump.
+  const canCompare = range !== "all" && firstDate !== null && before.length > 0 && monthKey(firstDate) <= before[0];
+
+  return {
+    range,
+    months,
+    currency,
+    flows,
+    summary: summarize(flows),
+    previous: canCompare ? summarize(monthlyFlows(transactions, accounts, categories, currency, before)) : null,
+    categories: spendingByCategory(transactions, accounts, categories, currency, months),
+    netWorth: netWorthByMonth(transactions, accounts, currency, months, today),
+    payees: topPayees(transactions, accounts, categories, currency, months),
+    excludedCurrencies: [...new Set(accounts.map((a) => a.currency).filter((c) => c !== currency))],
   };
 }
 

@@ -1,4 +1,11 @@
-@import "tailwindcss";
+/*
+ * Scan only src/ for class names. By default Tailwind scans the whole
+ * project, including data/, where SQLite keeps its write-ahead-log files
+ * locked while the app runs; on Windows, reading a locked file crashes the
+ * dev server ("os error 33").
+ */
+@import "tailwindcss" source(none);
+@source "../";
 
 :root {
   --background: #ffffff;
@@ -17,6 +24,56 @@
     --background: #0a0a0a;
     --foreground: #ededed;
   }
+}
+
+/*
+ * Chart tokens. Charts are written against these roles, never raw hex, so
+ * light and dark swap in one place. Values are the validated reference
+ * palette: series 1 (blue) and 2 (orange) pass every adjacent-pair check in
+ * both modes. Dark values are selected steps, not an automatic inversion.
+ */
+.viz-root {
+  --viz-surface: #fcfcfb;
+  --viz-text-1: #0b0b0b;
+  --viz-text-2: #52514e;
+  --viz-muted: #898781;
+  --viz-grid: #e1e0d9;
+  --viz-axis: #c3c2b7;
+  --viz-border: rgba(11, 11, 11, 0.1);
+  --viz-series-1: #2a78d6;
+  --viz-series-2: #eb6834;
+  --viz-good-text: #006300;
+  --viz-critical: #d03b3b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    --viz-surface: #1a1a19;
+    --viz-text-1: #f0efec;
+    --viz-text-2: #c3c2b7;
+    --viz-muted: #898781;
+    --viz-grid: #2c2c2a;
+    --viz-axis: #383835;
+    --viz-border: rgba(255, 255, 255, 0.1);
+    --viz-series-1: #3987e5;
+    --viz-series-2: #d95926;
+    --viz-good-text: #0ca30c;
+    --viz-critical: #d03b3b;
+  }
+}
+
+:root[data-theme="dark"] .viz-root {
+  --viz-surface: #1a1a19;
+  --viz-text-1: #f0efec;
+  --viz-text-2: #c3c2b7;
+  --viz-muted: #898781;
+  --viz-grid: #2c2c2a;
+  --viz-axis: #383835;
+  --viz-border: rgba(255, 255, 255, 0.1);
+  --viz-series-1: #3987e5;
+  --viz-series-2: #d95926;
+  --viz-good-text: #0ca30c;
+  --viz-critical: #d03b3b;
 }
 
 body {

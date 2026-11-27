@@ -8,6 +8,7 @@ export const NAV_ITEMS = [
   { href: "/transactions", label: "Transactions" },
   { href: "/budgets", label: "Budgets" },
   { href: "/recurring", label: "Recurring" },
+  { href: "/reports", label: "Reports" },
   { href: "/categories", label: "Categories" },
   { href: "/rules", label: "Rules" },
   { href: "/import", label: "Import" },
