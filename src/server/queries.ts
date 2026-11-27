@@ -1,0 +1,131 @@
+/**
+ * Data for pages. Each function awaits `connection()` first: better-sqlite3
+ * is synchronous, and without it Next.js would run the query once at build
+ * time and serve stale balances forever. Callers must sit inside <Suspense>.
+ */
+import { connection } from "next/server";
+import { listAccounts, listCategories, listTransactions } from "@/db/repository";
+import { ACCOUNT_TYPE_INFO, type Account, type Category, type Transaction } from "@/domain/types";
+import {
+  buildRegister,
+  categoryLabel,
+  paginate,
+  type Page,
+  type RegisterRow,
+  type RegisterTotals,
+} from "@/domain/register";
+import {
+  applyFilter,
+  totalsByCurrency,
+  type FilterTotals,
+  type TransactionFilter,
+} from "@/domain/transaction-filter";
+import type { ISODate } from "@/lib/dates";
+import type { CurrencyCode } from "@/lib/money";
+import { getDb } from "./db";
+
+export interface AccountSummary {
+  account: Account;
+  balance: number;
+  clearedBalance: number;
+  pendingCount: number;
+  transactionCount: number;
+  lastActivity: ISODate | null;
+}
+
+export async function getAccountSummaries(): Promise<AccountSummary[]> {
+  await connection();
+  const db = getDb();
+  const categories = new Map(listCategories(db).map((c) => [c.id, c]));
+  const transactions = listTransactions(db);
+
+  return listAccounts(db).map((account) => {
+    const { rows, totals } = buildRegister(account, transactions, categories);
+    return {
+      account,
+      balance: totals.balance,
+      clearedBalance: totals.clearedBalance,
+      pendingCount: totals.pendingCount,
+      transactionCount: rows.length,
+      lastActivity: rows[0]?.transaction.date ?? null,
+    };
+  });
+}
+
+export interface AccountRegisterView {
+  account: Account;
+  totals: RegisterTotals;
+  page: Page<RegisterRow>;
+}
+
+export const REGISTER_PAGE_SIZE = 50;
+
+export async function getAccountRegister(accountId: string, page: number): Promise<AccountRegisterView | null> {
+  await connection();
+  const db = getDb();
+  const account = listAccounts(db).find((a) => a.id === accountId);
+  if (!account) return null;
+
+  const categories = new Map(listCategories(db).map((c) => [c.id, c]));
+  const { rows, totals } = buildRegister(account, listTransactions(db, { accountId }), categories);
+  return { account, totals, page: paginate(rows, page, REGISTER_PAGE_SIZE) };
+}
+
+export interface TransactionListRow {
+  transaction: Transaction;
+  account: Account;
+  categoryLabel: string;
+}
+
+export interface TransactionsView {
+  filter: TransactionFilter;
+  page: Page<TransactionListRow>;
+  totals: FilterTotals[];
+  accounts: Account[];
+  categories: Category[];
+}
+
+export const TRANSACTIONS_PAGE_SIZE = 50;
+
+/**
+ * Every transaction across all accounts, filtered and sorted by `filter`.
+ * Filtering runs in memory: fast for tens of thousands of rows. Moving it
+ * into SQL is the plan if ledgers grow far beyond that.
+ */
+export async function getTransactionsView(filter: TransactionFilter, page: number): Promise<TransactionsView> {
+  await connection();
+  const db = getDb();
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+
+  const filtered = applyFilter(listTransactions(db), filter, accountMap);
+  const pageOfRows = paginate(filtered, page, TRANSACTIONS_PAGE_SIZE);
+  return {
+    filter,
+    page: {
+      ...pageOfRows,
+      items: pageOfRows.items.map((transaction) => ({
+        transaction,
+        account: accountMap.get(transaction.accountId)!,
+        categoryLabel: categoryLabel(transaction, categoryMap),
+      })),
+    },
+    totals: totalsByCurrency(filtered, accountMap),
+    accounts,
+    categories,
+  };
+}
+
+/** Sum of balances split into what you own and what you owe, per currency. */
+export function summarizeNetWorth(summaries: readonly AccountSummary[]) {
+  const byCurrency = new Map<CurrencyCode, { assets: number; liabilities: number }>();
+  for (const s of summaries) {
+    const entry = byCurrency.get(s.account.currency) ?? { assets: 0, liabilities: 0 };
+    if (ACCOUNT_TYPE_INFO[s.account.type].liability) entry.liabilities += s.balance;
+    else entry.assets += s.balance;
+    byCurrency.set(s.account.currency, entry);
+  }
+  return [...byCurrency].map(([currency, t]) => ({ currency, ...t, netWorth: t.assets + t.liabilities }));
+}
