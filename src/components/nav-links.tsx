@@ -10,6 +10,7 @@ export const NAV_ITEMS = [
   { href: "/recurring", label: "Recurring" },
   { href: "/categories", label: "Categories" },
   { href: "/rules", label: "Rules" },
+  { href: "/import", label: "Import" },
 ] as const;
 
 const base = "block rounded-md px-3 py-2 text-sm font-medium transition-colors";

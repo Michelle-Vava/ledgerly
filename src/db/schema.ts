@@ -113,6 +113,42 @@ export const recurringSchedules = sqliteTable("recurring_schedules", {
   createdAt: text("created_at").notNull(),
 });
 
+/** One CSV import: what came in, from where, and when. Makes "undo import" possible. */
+export const importBatches = sqliteTable("import_batches", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  importedCount: integer("imported_count").notNull(),
+  duplicateCount: integer("duplicate_count").notNull(),
+  errorCount: integer("error_count").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Which transactions an import created. Rows vanish with their transaction. */
+export const importBatchItems = sqliteTable(
+  "import_batch_items",
+  {
+    batchId: text("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.batchId, t.transactionId] }), index("import_batch_items_tx_idx").on(t.transactionId)],
+);
+
+/** The last column mapping used for each account, so next month's file is one click. */
+export const importProfiles = sqliteTable("import_profiles", {
+  accountId: text("account_id")
+    .primaryKey()
+    .references(() => accounts.id, { onDelete: "cascade" }),
+  mapping: text("mapping").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 /** How much is planned for one category in one month ("2026-11"). */
 export const budgets = sqliteTable(
   "budgets",

@@ -32,6 +32,8 @@ import {
 } from "@/domain/transaction-filter";
 import { addDays, monthKey, todayISO, type ISODate } from "@/lib/dates";
 import { listSchedules } from "@/db/recurring-repository";
+import { listImportBatches, listImportProfiles, type ImportBatch } from "@/db/import-repository";
+import type { ImportMapping } from "@/domain/csv-import";
 import { balancesByAccount } from "@/domain/balances";
 import {
   describeFrequency,
@@ -364,6 +366,24 @@ export async function getRecurringView(): Promise<RecurringView> {
     suggestions: detectRecurring(transactions, schedules, today).map((s) => ({ ...s, account: accountMap.get(s.accountId) })),
     accounts: accounts.filter((a) => !a.archived),
     categories: categories.filter((c) => !c.archived),
+  };
+}
+
+export interface ImportView {
+  accounts: Account[];
+  profiles: Record<string, ImportMapping>;
+  batches: (ImportBatch & { account: Account | undefined })[];
+}
+
+export async function getImportView(): Promise<ImportView> {
+  await connection();
+  const db = getDb();
+  const accounts = listAccounts(db);
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  return {
+    accounts: accounts.filter((a) => !a.archived),
+    profiles: listImportProfiles(db),
+    batches: listImportBatches(db).map((b) => ({ ...b, account: accountMap.get(b.accountId) })),
   };
 }
 
