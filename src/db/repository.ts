@@ -48,7 +48,72 @@ export function listCategories(db: Db): Category[] {
  */
 export function insertTransactions(db: Db, rows: readonly Transaction[]): void {
   if (rows.length === 0) return;
+  assertValid(db, rows);
+  db.transaction(() => writeRows(db, rows));
+}
 
+/**
+ * Removes the rows with `removeIds` and writes `rows`, in one database
+ * transaction. Create, edit and delete are all this operation:
+ *   create: replaceTransactions(db, [], newRows)
+ *   edit:   replaceTransactions(db, oldIds, newRows)   (ids may be reused)
+ *   delete: replaceTransactions(db, oldIds, [])
+ * Reconciled rows are locked: they match a bank statement and must not move.
+ */
+export function replaceTransactions(db: Db, removeIds: readonly string[], rows: readonly Transaction[]): void {
+  const removing = removeIds.length > 0 ? db.select().from(transactions).where(inArray(transactions.id, [...removeIds])).all() : [];
+  if (removing.length !== new Set(removeIds).size) {
+    const found = new Set(removing.map((r) => r.id));
+    const missing = removeIds.filter((id) => !found.has(id));
+    throw new LedgerValidationError(missing.map((id) => ({ transactionId: id, errors: ["Transaction not found."] })));
+  }
+  const locked = removing.filter((r) => r.status === "reconciled");
+  if (locked.length > 0) {
+    throw new LedgerValidationError(
+      locked.map((r) => ({ transactionId: r.id, errors: ["Reconciled transactions are locked and cannot be changed."] })),
+    );
+  }
+
+  // A transfer must never lose one side: removing one side requires removing both.
+  const groups = new Set(removing.map((r) => r.transferGroupId).filter((g): g is string => g !== null));
+  if (groups.size > 0) {
+    const sides = db.select().from(transactions).where(inArray(transactions.transferGroupId, [...groups])).all();
+    const orphaned = sides.filter((s) => !removeIds.includes(s.id) && !rows.some((r) => r.transferGroupId === s.transferGroupId));
+    if (orphaned.length > 0) {
+      throw new LedgerValidationError(
+        orphaned.map((s) => ({ transactionId: s.id, errors: ["Both sides of a transfer must be changed together."] })),
+      );
+    }
+  }
+
+  db.transaction(() => {
+    for (const batch of chunks([...removeIds], 500)) {
+      // Splits go with their transaction through ON DELETE CASCADE.
+      db.delete(transactions).where(inArray(transactions.id, batch)).run();
+    }
+    // Validate after removing, so an edit may reuse the ids it replaces.
+    // A validation error thrown here rolls the deletes back.
+    assertValid(db, rows);
+    writeRows(db, rows);
+  });
+}
+
+/** A transaction plus the other side of its transfer, if it has one. */
+export function getTransactionGroup(db: Db, id: string): Transaction[] {
+  const tx = getTransaction(db, id);
+  if (!tx) return [];
+  if (tx.transferGroupId === null) return [tx];
+  const sides = db.select().from(transactions).where(eq(transactions.transferGroupId, tx.transferGroupId)).all();
+  return attachSplits(db, sides);
+}
+
+/*
+ * better-sqlite3 has a single synchronous connection, so queries made through
+ * `db` inside a `db.transaction(...)` callback already run inside that
+ * transaction. The helpers below therefore take `db` directly.
+ */
+
+function assertValid(db: Db, rows: readonly Transaction[]): void {
   const ctx = {
     accounts: new Map(listAccounts(db).map((a) => [a.id, a])),
     categories: new Map(listCategories(db).map((c) => [c.id, c])),
@@ -78,21 +143,19 @@ export function insertTransactions(db: Db, rows: readonly Transaction[]): void {
   }
 
   if (problems.length > 0) throw new LedgerValidationError(problems);
+}
 
-  db.transaction((t) => {
-    // Batches keep each statement under SQLite's bound-parameter limit.
-    for (const batch of chunks(rows, 500)) {
-      t.insert(transactions)
-        .values(batch.map(({ splits: _splits, ...row }) => row))
-        .run();
-    }
-    const splitRows = rows.flatMap((tx) =>
-      tx.splits.map((s, position) => ({ transactionId: tx.id, position, ...s })),
-    );
-    for (const batch of chunks(splitRows, 500)) {
-      t.insert(transactionSplits).values(batch).run();
-    }
-  });
+function writeRows(db: Db, rows: readonly Transaction[]): void {
+  // Batches keep each statement under SQLite's bound-parameter limit.
+  for (const batch of chunks(rows, 500)) {
+    db.insert(transactions)
+      .values(batch.map(({ splits: _splits, ...row }) => row))
+      .run();
+  }
+  const splitRows = rows.flatMap((tx) => tx.splits.map((s, position) => ({ transactionId: tx.id, position, ...s })));
+  for (const batch of chunks(splitRows, 500)) {
+    db.insert(transactionSplits).values(batch).run();
+  }
 }
 
 export interface TransactionQuery {

@@ -4,7 +4,8 @@
  * time and serve stale balances forever. Callers must sit inside <Suspense>.
  */
 import { connection } from "next/server";
-import { listAccounts, listCategories, listTransactions } from "@/db/repository";
+import { getTransactionGroup, listAccounts, listCategories, listTransactions } from "@/db/repository";
+import { toFormValues, type TransactionFormValues } from "@/domain/transaction-form";
 import { ACCOUNT_TYPE_INFO, type Account, type Category, type Transaction } from "@/domain/types";
 import {
   buildRegister,
@@ -20,7 +21,7 @@ import {
   type FilterTotals,
   type TransactionFilter,
 } from "@/domain/transaction-filter";
-import type { ISODate } from "@/lib/dates";
+import { todayISO, type ISODate } from "@/lib/dates";
 import type { CurrencyCode } from "@/lib/money";
 import { getDb } from "./db";
 
@@ -115,6 +116,45 @@ export async function getTransactionsView(filter: TransactionFilter, page: numbe
     totals: totalsByCurrency(filtered, accountMap),
     accounts,
     categories,
+  };
+}
+
+export interface TransactionFormOptions {
+  accounts: Account[];
+  categories: Category[];
+  today: ISODate;
+}
+
+export async function getTransactionFormOptions(): Promise<TransactionFormOptions> {
+  await connection();
+  const db = getDb();
+  return {
+    accounts: listAccounts(db).filter((a) => !a.archived),
+    categories: listCategories(db).filter((c) => !c.archived),
+    today: todayISO(),
+  };
+}
+
+export interface TransactionEditView extends TransactionFormOptions {
+  /** The transaction and, for a transfer, its other side. */
+  rows: Transaction[];
+  values: TransactionFormValues;
+  locked: boolean;
+}
+
+export async function getTransactionForEdit(id: string): Promise<TransactionEditView | null> {
+  const options = await getTransactionFormOptions();
+  const db = getDb();
+  const rows = getTransactionGroup(db, id);
+  if (rows.length === 0) return null;
+  const allAccounts = new Map(listAccounts(db).map((a) => [a.id, a]));
+  return {
+    ...options,
+    // An archived account still has to appear in the form for its own rows.
+    accounts: [...allAccounts.values()].filter((a) => !a.archived || rows.some((r) => r.accountId === a.id)),
+    rows,
+    values: toFormValues(rows, allAccounts),
+    locked: rows.some((r) => r.status === "reconciled"),
   };
 }
 

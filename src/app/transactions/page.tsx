@@ -20,9 +20,17 @@ export const metadata: Metadata = { title: "Transactions" };
 export default function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Transactions</h1>
-        <p className="mt-1 text-sm text-neutral-500">Every account in one place. Filters are saved in the address bar.</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Transactions</h1>
+          <p className="mt-1 text-sm text-neutral-500">Every account in one place. Filters are saved in the address bar.</p>
+        </div>
+        <Link
+          href="/transactions/new"
+          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+        >
+          Add transaction
+        </Link>
       </header>
       <Suspense fallback={<ListSkeleton />}>
         <TransactionList searchParams={searchParams} />
@@ -95,7 +103,12 @@ async function TransactionList({ searchParams }: Pick<PageProps<"/transactions">
                   </Link>
                 </td>
                 <td className="px-4 py-2">
-                  {tx.payee}
+                  <Link
+                    href={`/transactions/${tx.id}/edit?returnTo=${encodeURIComponent(`/transactions${toQueryString(filter, { page: page.page })}`)}`}
+                    className="hover:underline"
+                  >
+                    {tx.payee}
+                  </Link>
                   {tx.status === "pending" && (
                     <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs not-italic text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                       Pending

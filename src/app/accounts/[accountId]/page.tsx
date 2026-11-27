@@ -44,6 +44,12 @@ async function Register({ params, searchParams }: Pick<PageProps<"/accounts/[acc
             {account.institution ? ` · ${account.institution}` : ""} · opened {formatDisplayDate(account.openingDate)}
           </p>
         </div>
+        <Link
+          href={`/transactions/new?account=${account.id}&returnTo=${encodeURIComponent(`/accounts/${account.id}`)}`}
+          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+        >
+          Add transaction
+        </Link>
         <dl className="flex gap-8 text-right">
           <div>
             <dt className="text-xs uppercase tracking-wide text-neutral-500">Cleared</dt>
@@ -86,7 +92,12 @@ async function Register({ params, searchParams }: Pick<PageProps<"/accounts/[acc
               <tr key={tx.id} className={tx.status === "pending" ? "text-neutral-500 italic" : ""}>
                 <td className="whitespace-nowrap px-4 py-2">{formatDisplayDate(tx.date)}</td>
                 <td className="px-4 py-2">
-                  {tx.payee}
+                  <Link
+                    href={`/transactions/${tx.id}/edit?returnTo=${encodeURIComponent(`/accounts/${account.id}?page=${page.page}`)}`}
+                    className="hover:underline"
+                  >
+                    {tx.payee}
+                  </Link>
                   {tx.status === "pending" && (
                     <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs not-italic text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                       Pending

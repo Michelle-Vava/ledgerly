@@ -6,6 +6,8 @@ import { openDatabase, type Db } from "./client";
 import {
   LedgerValidationError,
   getTransaction,
+  getTransactionGroup,
+  replaceTransactions,
   insertTransactions,
   listAccounts,
   listCategories,
@@ -111,6 +113,38 @@ describe("integrity", () => {
     const messages = [error, (error as { cause?: unknown } | undefined)?.cause].map(String).join(" ");
     expect(messages).toMatch(/FOREIGN KEY constraint failed/);
     expect(listAccounts(db)).toHaveLength(demo.accounts.length);
+  });
+
+  it("edits a transaction in place, keeping its id", () => {
+    const rent = listTransactions(db).find((t) => t.categoryId === "cat_rent")!;
+    const edited = { ...rent, amount: -150000, memo: "New lease" };
+    replaceTransactions(db, [rent.id], [edited]);
+    expect(getTransaction(db, rent.id)).toEqual(edited);
+  });
+
+  it("deletes both sides of a transfer together, and refuses to orphan one", () => {
+    const [first] = listTransactions(db).filter((t) => t.transferGroupId !== null);
+    const group = getTransactionGroup(db, first.id);
+    expect(group).toHaveLength(2);
+
+    expect(() => replaceTransactions(db, [first.id], [])).toThrow(/Both sides/);
+    expect(getTransactionGroup(db, first.id)).toHaveLength(2);
+
+    replaceTransactions(db, group.map((t) => t.id), []);
+    expect(getTransactionGroup(db, first.id)).toEqual([]);
+  });
+
+  it("rolls back the delete when the replacement is invalid", () => {
+    const rent = listTransactions(db).find((t) => t.categoryId === "cat_rent")!;
+    expect(() => replaceTransactions(db, [rent.id], [{ ...rent, categoryId: "cat_missing" }])).toThrow(LedgerValidationError);
+    expect(getTransaction(db, rent.id)).toEqual(rent);
+  });
+
+  it("locks reconciled transactions and reports missing ones", () => {
+    const rent = listTransactions(db).find((t) => t.categoryId === "cat_rent")!;
+    replaceTransactions(db, [rent.id], [{ ...rent, status: "reconciled" }]);
+    expect(() => replaceTransactions(db, [rent.id], [])).toThrow(/locked/);
+    expect(() => replaceTransactions(db, ["tx_missing"], [])).toThrow(/not found/);
   });
 
   it("replaces the whole ledger atomically", () => {
