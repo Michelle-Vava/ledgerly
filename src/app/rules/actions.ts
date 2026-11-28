@@ -12,7 +12,7 @@ import {
 } from "@/db/category-repository";
 import { listAccounts, listCategories, listTransactions } from "@/db/repository";
 import { planRuleApplication, validateRuleInput, type RuleErrors } from "@/domain/rules";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface RuleFormState {
   errors: RuleErrors & { form?: string };
@@ -25,8 +25,8 @@ function text(formData: FormData, name: string): string {
   return typeof v === "string" ? v : "";
 }
 
-function contextFor() {
-  const db = getDb();
+async function contextFor() {
+  const db = await getWritableDb();
   return {
     db,
     accounts: new Map(listAccounts(db).map((a) => [a.id, a])),
@@ -35,7 +35,7 @@ function contextFor() {
 }
 
 export async function createRule(_prev: RuleFormState, formData: FormData): Promise<RuleFormState> {
-  const { db, ...ctx } = contextFor();
+  const { db, ...ctx } = await contextFor();
   const result = validateRuleInput(
     {
       field: text(formData, "field"),
@@ -56,7 +56,7 @@ export async function createRule(_prev: RuleFormState, formData: FormData): Prom
 
 /** One-click rule from a suggestion: "payee is X → category". */
 export async function createSuggestedRule(formData: FormData): Promise<void> {
-  const { db, ...ctx } = contextFor();
+  const { db, ...ctx } = await contextFor();
   const result = validateRuleInput(
     {
       field: "payee",
@@ -74,23 +74,23 @@ export async function createSuggestedRule(formData: FormData): Promise<void> {
 }
 
 export async function toggleRule(formData: FormData): Promise<void> {
-  setRuleEnabled(getDb(), text(formData, "id"), text(formData, "enabled") === "true");
+  setRuleEnabled(await getWritableDb(), text(formData, "id"), text(formData, "enabled") === "true");
   refresh();
 }
 
 export async function deleteRule(formData: FormData): Promise<void> {
-  removeRule(getDb(), text(formData, "id"));
+  removeRule(await getWritableDb(), text(formData, "id"));
   refresh();
 }
 
 export async function moveRule(formData: FormData): Promise<void> {
-  reorderRule(getDb(), text(formData, "id"), text(formData, "direction") === "up" ? "up" : "down");
+  reorderRule(await getWritableDb(), text(formData, "id"), text(formData, "direction") === "up" ? "up" : "down");
   refresh();
 }
 
 /** Categorizes every uncategorized transaction that a rule matches. */
 export async function applyRules(_prev: RuleFormState, _formData: FormData): Promise<RuleFormState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const plan = planRuleApplication(listRules(db), listTransactions(db));
   const changed = applyRuleAssignments(db, plan);
   refresh();

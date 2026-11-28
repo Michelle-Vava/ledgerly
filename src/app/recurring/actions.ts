@@ -23,7 +23,7 @@ import {
 import { findMatchingRule, isRuleEligible } from "@/domain/rules";
 import { buildTransactions } from "@/domain/transaction-form";
 import { todayISO } from "@/lib/dates";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface ScheduleFormState {
   errors: ScheduleErrors;
@@ -39,8 +39,8 @@ function text(formData: FormData, name: string): string {
   return typeof v === "string" ? v : "";
 }
 
-function maps() {
-  const db = getDb();
+async function maps() {
+  const db = await getWritableDb();
   return {
     db,
     accounts: new Map(listAccounts(db).map((a) => [a.id, a])),
@@ -49,7 +49,7 @@ function maps() {
 }
 
 export async function createSchedule(_prev: ScheduleFormState, formData: FormData): Promise<ScheduleFormState> {
-  const { db, ...ctx } = maps();
+  const { db, ...ctx } = await maps();
   const result = validateScheduleInput(
     {
       name: text(formData, "name"),
@@ -74,13 +74,13 @@ export async function createSchedule(_prev: ScheduleFormState, formData: FormDat
 }
 
 export async function deleteSchedule(formData: FormData): Promise<void> {
-  removeSchedule(getDb(), text(formData, "id"));
+  removeSchedule(await getWritableDb(), text(formData, "id"));
   refresh();
 }
 
 /** Records one occurrence as a real transaction (two, for a transfer). */
 export async function enterOccurrence(_prev: OccurrenceState, formData: FormData): Promise<OccurrenceState> {
-  const { db, ...ctx } = maps();
+  const { db, ...ctx } = await maps();
   const schedule = getSchedule(db, text(formData, "id"));
   const index = Number(text(formData, "index"));
   if (!schedule || !Number.isInteger(index)) return { error: "This schedule no longer exists." };
@@ -121,14 +121,14 @@ export async function enterOccurrence(_prev: OccurrenceState, formData: FormData
 
 /** Skips one occurrence (this month's gym fee was waived) without recording anything. */
 export async function skipOccurrence(_prev: OccurrenceState, formData: FormData): Promise<OccurrenceState> {
-  advanceSchedule(getDb(), text(formData, "id"), Number(text(formData, "index")));
+  advanceSchedule(await getWritableDb(), text(formData, "id"), Number(text(formData, "index")));
   refresh();
   return {};
 }
 
 /** The bill was already entered by hand: count it as paid, add nothing. */
 export async function markOccurrencePaid(_prev: OccurrenceState, formData: FormData): Promise<OccurrenceState> {
-  const db = getDb();
+  const db = await getWritableDb();
   if (!getTransaction(db, text(formData, "transactionId"))) return { error: "That payment no longer exists." };
   advanceSchedule(db, text(formData, "id"), Number(text(formData, "index")));
   refresh();
@@ -137,7 +137,7 @@ export async function markOccurrencePaid(_prev: OccurrenceState, formData: FormD
 
 /** Creates a schedule from a detected pattern, anchored on its last payment. */
 export async function createFromSuggestion(formData: FormData): Promise<void> {
-  const db = getDb();
+  const db = await getWritableDb();
   const key = text(formData, "key");
   const suggestion = detectRecurring(listTransactions(db), listSchedules(db), todayISO()).find(
     (s) => `${s.accountId}|${s.name}|${s.kind}` === key,

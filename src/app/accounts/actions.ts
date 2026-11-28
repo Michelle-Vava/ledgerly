@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { accountHistory, createAccount, deleteEmptyAccount, updateAccount } from "@/db/account-repository";
 import { listAccounts } from "@/db/repository";
 import { accountIdFor, validateAccountInput, type AccountErrors } from "@/domain/accounts";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface AccountFormState {
   errors: AccountErrors;
@@ -28,7 +28,7 @@ function readInput(formData: FormData) {
 }
 
 export async function saveAccount(_prev: AccountFormState, formData: FormData): Promise<AccountFormState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const all = listAccounts(db);
   const id = text(formData, "id");
   const current = id ? all.find((a) => a.id === id) : undefined;
@@ -48,14 +48,14 @@ export async function saveAccount(_prev: AccountFormState, formData: FormData): 
 }
 
 export async function setAccountArchived(formData: FormData): Promise<void> {
-  const db = getDb();
+  const db = await getWritableDb();
   const id = text(formData, "id");
   if (listAccounts(db).some((a) => a.id === id)) updateAccount(db, id, { archived: text(formData, "archived") === "true" });
   refresh();
 }
 
 export async function deleteAccount(_prev: AccountFormState, formData: FormData): Promise<AccountFormState> {
-  if (!deleteEmptyAccount(getDb(), text(formData, "id"))) {
+  if (!deleteEmptyAccount(await getWritableDb(), text(formData, "id"))) {
     return { errors: { form: "This account has transactions. Archive it instead, so your history stays intact." } };
   }
   redirect("/accounts");

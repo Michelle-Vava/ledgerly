@@ -17,7 +17,7 @@ import {
 } from "@/domain/transaction-form";
 import { listRules } from "@/db/category-repository";
 import { findMatchingRule, isRuleEligible } from "@/domain/rules";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface TransactionFormState {
   errors: FormErrors;
@@ -44,7 +44,7 @@ export async function saveTransaction(
   );
   const editingId = text(formData, "id");
   const returnTo = safeReturnPath(text(formData, "returnTo"));
-  const db = getDb();
+  const db = await getWritableDb();
 
   const existing = editingId ? getTransactionGroup(db, editingId) : [];
   if (editingId && existing.length === 0) {
@@ -99,7 +99,7 @@ export async function deleteTransaction(
 ): Promise<TransactionFormState> {
   const id = text(formData, "id");
   const returnTo = safeReturnPath(text(formData, "returnTo"));
-  const db = getDb();
+  const db = await getWritableDb();
 
   const rows = getTransactionGroup(db, id);
   if (rows.length > 0) {

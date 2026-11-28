@@ -3,7 +3,8 @@ import { exportAll } from "@/db/backup-repository";
 import { makeBackup } from "@/domain/backup";
 import { transactionsToCsv } from "@/domain/export";
 import { todayISO } from "@/lib/dates";
-import { getDb } from "@/server/db";
+import { getSession } from "@/server/session";
+import { openHouseholdDb } from "@/server/storage";
 
 /**
  * Downloads: GET /api/export?format=json (full backup) or ?format=csv
@@ -13,7 +14,10 @@ export async function GET(request: Request): Promise<Response> {
   // Without this, a GET handler could be prerendered at build time and serve stale data.
   await connection();
   const format = new URL(request.url).searchParams.get("format");
-  const data = exportAll(getDb());
+  // Any member may export what they can already see; signed-out requests get 401, not a redirect page.
+  const session = await getSession();
+  if (!session) return new Response("Sign in to export.", { status: 401, headers: { "Cache-Control": "no-store" } });
+  const data = exportAll(openHouseholdDb(session.household.id));
   const stamp = todayISO();
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 

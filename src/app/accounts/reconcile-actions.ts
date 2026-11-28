@@ -14,7 +14,7 @@ import {
 } from "@/db/reconcile-repository";
 import { LedgerValidationError, listAccounts, listTransactions } from "@/db/repository";
 import { adjustmentTransaction, readStatement, summarize } from "@/domain/reconcile";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface ReconcileState {
   errors?: { date?: string; balance?: string; form?: string };
@@ -36,7 +36,7 @@ function ids(formData: FormData): string[] {
 }
 
 export async function startReconcile(_prev: ReconcileState, formData: FormData): Promise<ReconcileState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const account = listAccounts(db).find((a) => a.id === text(formData, "accountId"));
   if (!account) return { errors: { form: "This account no longer exists." } };
   const [last] = listCompletedReconciliations(db, account.id);
@@ -60,7 +60,7 @@ export async function startReconcile(_prev: ReconcileState, formData: FormData):
 
 export async function saveReconcile(_prev: ReconcileState, formData: FormData): Promise<ReconcileState> {
   try {
-    saveSelection(getDb(), text(formData, "id"), ids(formData));
+    saveSelection(await getWritableDb(), text(formData, "id"), ids(formData));
   } catch (error) {
     if (error instanceof ReconcileError) return { errors: { form: error.message } };
     throw error;
@@ -75,7 +75,7 @@ export async function saveReconcile(_prev: ReconcileState, formData: FormData): 
  * must already be zero. The server recomputes the difference itself.
  */
 export async function finishReconcile(_prev: ReconcileState, formData: FormData): Promise<ReconcileState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const accountId = text(formData, "accountId");
   const account = listAccounts(db).find((a) => a.id === accountId);
   const open = getOpenReconciliation(db, accountId);
@@ -98,11 +98,11 @@ export async function finishReconcile(_prev: ReconcileState, formData: FormData)
 }
 
 export async function cancelReconcile(formData: FormData): Promise<void> {
-  cancelReconciliation(getDb(), text(formData, "id"));
+  cancelReconciliation(await getWritableDb(), text(formData, "id"));
   refresh();
 }
 
 export async function undoReconcile(formData: FormData): Promise<void> {
-  undoLatestReconciliation(getDb(), text(formData, "accountId"));
+  undoLatestReconciliation(await getWritableDb(), text(formData, "accountId"));
   refresh();
 }

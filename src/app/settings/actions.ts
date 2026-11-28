@@ -8,7 +8,7 @@ import { defaultCategories } from "@/domain/default-categories";
 import { MAX_BACKUP_BYTES, parseBackup } from "@/domain/backup";
 import { todayISO } from "@/lib/dates";
 import { isCurrencyCode } from "@/lib/money";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 import { loadDemoData } from "@/server/demo";
 
 export interface SettingsState {
@@ -24,7 +24,7 @@ function text(formData: FormData, name: string): string {
 export async function saveMainCurrency(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   const value = text(formData, "mainCurrency");
   if (value !== "" && !isCurrencyCode(value)) return { error: "Unknown currency." };
-  setSetting(getDb(), "mainCurrency", value === "" ? null : value);
+  setSetting(await getWritableDb(), "mainCurrency", value === "" ? null : value);
   refresh();
   return { message: value === "" ? "Budgets and reports will use the currency most accounts use." : `Budgets and reports now use ${value}.` };
 }
@@ -43,7 +43,7 @@ export async function restoreBackup(_prev: SettingsState, formData: FormData): P
   const parsed = parseBackup(await file.text());
   if (!parsed.ok) return { error: parsed.error };
   try {
-    restoreAll(getDb(), parsed.backup.data);
+    restoreAll(await getWritableDb("owner"), parsed.backup.data);
   } catch (error) {
     // Nothing was changed: the restore runs in one transaction that rolled back.
     if (error instanceof LedgerValidationError) return { error: `The backup's transactions don't add up: ${error.message}` };
@@ -58,14 +58,14 @@ export async function restoreBackup(_prev: SettingsState, formData: FormData): P
 
 export async function loadDemo(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   if (text(formData, "confirm").trim().toUpperCase() !== "DEMO") return { error: "Type DEMO to confirm." };
-  const summary = loadDemoData(getDb(), todayISO());
+  const summary = loadDemoData(await getWritableDb("owner"), todayISO());
   refresh();
   return { message: `Loaded the demo household: ${summary.transactions} transactions across ${summary.accounts} accounts.` };
 }
 
 export async function deleteEverything(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   if (text(formData, "confirm").trim().toUpperCase() !== "DELETE") return { error: "Type DELETE to confirm." };
-  const db = getDb();
+  const db = await getWritableDb("owner");
   db.transaction(() => {
     clearEverything(db);
     // Start fresh, not empty: the starter categories make the app usable straight away.

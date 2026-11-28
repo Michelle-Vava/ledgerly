@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AccountMenu } from "@/components/account-menu";
 import { NavLinks, NavList } from "@/components/nav-links";
 import "./globals.css";
 
@@ -36,6 +37,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <NavLinks />
             </Suspense>
           </nav>
+          <Suspense fallback={null}>
+            <AccountMenu />
+          </Suspense>
         </aside>
         <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>
       </body>

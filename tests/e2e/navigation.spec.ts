@@ -11,6 +11,7 @@ const PAGES: [path: string, heading: string | RegExp][] = [
   ["/rules", "Categorization rules"],
   ["/import", "Import from your bank"],
   ["/settings", "Settings"],
+  ["/household", "Rivera–Lee household"],
 ];
 
 test.describe("every page", () => {

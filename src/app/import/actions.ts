@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { recordImport, saveImportProfile, undoImport as undoBatch } from "@/db/import-repository";
 import { LedgerValidationError } from "@/db/repository";
 import { parseStoredMapping, toTransactions, type ImportMapping } from "@/domain/csv-import";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 import { analyzeImport, type AnalyzedRow } from "@/server/import";
 import type { RowError } from "@/domain/csv-import";
 import type { CurrencyCode } from "@/lib/money";
@@ -33,7 +33,7 @@ function readMapping(formData: FormData): ImportMapping | null {
 export async function previewImport(_prev: PreviewState, formData: FormData): Promise<PreviewState> {
   const mapping = readMapping(formData);
   if (!mapping) return { status: "error", error: "The column mapping is incomplete." };
-  const analysis = analyzeImport(getDb(), text(formData, "accountId"), text(formData, "csv"), mapping);
+  const analysis = analyzeImport(await getWritableDb(), text(formData, "accountId"), text(formData, "csv"), mapping);
   if (!analysis.ok) return { status: "error", error: analysis.error };
   return { status: "ready", currency: analysis.account.currency, accountName: analysis.account.name, rows: analysis.rows, errors: analysis.errors };
 }
@@ -47,7 +47,7 @@ export async function runImport(_prev: ImportState, formData: FormData): Promise
   const mapping = readMapping(formData);
   if (!mapping) return { status: "error", error: "The column mapping is incomplete." };
   const accountId = text(formData, "accountId");
-  const db = getDb();
+  const db = await getWritableDb();
   const analysis = analyzeImport(db, accountId, text(formData, "csv"), mapping);
   if (!analysis.ok) return { status: "error", error: analysis.error };
 
@@ -92,7 +92,7 @@ export async function runImport(_prev: ImportState, formData: FormData): Promise
 
 export async function undoImport(formData: FormData): Promise<void> {
   try {
-    undoBatch(getDb(), text(formData, "batchId"));
+    undoBatch(await getWritableDb(), text(formData, "batchId"));
   } catch (error) {
     // Reconciled rows are locked; leave the batch as it is.
     if (!(error instanceof LedgerValidationError)) throw error;

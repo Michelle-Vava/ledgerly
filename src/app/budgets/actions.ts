@@ -5,7 +5,7 @@ import { copyBudgets, listBudgets, setBudgets, setRollover } from "@/db/budget-r
 import { listAccounts, listCategories, listTransactions } from "@/db/repository";
 import { averageSpending, budgetCurrency, isMonthKey, monthlyActivity, parseBudgetInput, shiftMonth } from "@/domain/budgets";
 import { preferredCurrency } from "@/db/account-repository";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface BudgetFormState {
   /** Problems keyed by category id, plus "form" for the whole form. */
@@ -27,7 +27,7 @@ export async function saveBudgetMonth(_prev: BudgetFormState, formData: FormData
   const month = text(formData, "month");
   if (!isMonthKey(month)) return { errors: { form: "Unknown month." } };
 
-  const db = getDb();
+  const db = await getWritableDb();
   const currency = budgetCurrency(listAccounts(db), preferredCurrency(db));
   const known = new Map(listCategories(db).map((c) => [c.id, c]));
 
@@ -56,7 +56,7 @@ export async function saveBudgetMonth(_prev: BudgetFormState, formData: FormData
 export async function copyPreviousMonth(_prev: BudgetFormState, formData: FormData): Promise<BudgetFormState> {
   const month = text(formData, "month");
   if (!isMonthKey(month)) return { errors: { form: "Unknown month." } };
-  const filled = copyBudgets(getDb(), shiftMonth(month, -1), month);
+  const filled = copyBudgets(await getWritableDb(), shiftMonth(month, -1), month);
   refresh();
   return { errors: {}, message: filled === 0 ? "Nothing to copy: every category already has a budget." : `Copied ${filled} budget${filled === 1 ? "" : "s"} from last month.` };
 }
@@ -66,7 +66,7 @@ export async function fillFromAverages(_prev: BudgetFormState, formData: FormDat
   const month = text(formData, "month");
   if (!isMonthKey(month)) return { errors: { form: "Unknown month." } };
 
-  const db = getDb();
+  const db = await getWritableDb();
   const accounts = listAccounts(db);
   const currency = budgetCurrency(accounts, preferredCurrency(db));
   const activity = monthlyActivity(listTransactions(db), accounts, currency);

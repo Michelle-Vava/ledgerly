@@ -9,7 +9,7 @@ import {
 } from "@/db/category-repository";
 import { listCategories } from "@/db/repository";
 import { categoryIdFor, mergeProblem, validateCategoryInput, type CategoryErrors } from "@/domain/categories";
-import { getDb } from "@/server/db";
+import { getWritableDb } from "@/server/db";
 
 export interface CategoryFormState {
   errors: CategoryErrors;
@@ -25,7 +25,7 @@ function text(formData: FormData, name: string): string {
 
 /** Creates a category, or updates one when the form carries an id. */
 export async function saveCategory(_prev: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const existing = listCategories(db);
   const editingId = text(formData, "id") || null;
   const result = validateCategoryInput(
@@ -54,7 +54,7 @@ export async function saveCategory(_prev: CategoryFormState, formData: FormData)
 }
 
 export async function setCategoryArchived(formData: FormData): Promise<void> {
-  const db = getDb();
+  const db = await getWritableDb();
   const id = text(formData, "id");
   if (listCategories(db).some((c) => c.id === id)) {
     updateCategory(db, id, { archived: text(formData, "archived") === "true" });
@@ -63,14 +63,14 @@ export async function setCategoryArchived(formData: FormData): Promise<void> {
 }
 
 export async function deleteCategory(_prev: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
-  const deleted = deleteUnusedCategory(getDb(), text(formData, "id"));
+  const deleted = deleteUnusedCategory(await getWritableDb(), text(formData, "id"));
   if (!deleted) return { errors: { form: "This category is in use. Merge it into another category instead." } };
   refresh();
   return { errors: {} };
 }
 
 export async function mergeCategory(_prev: CategoryFormState, formData: FormData): Promise<CategoryFormState> {
-  const db = getDb();
+  const db = await getWritableDb();
   const all = listCategories(db);
   const from = all.find((c) => c.id === text(formData, "id"));
   const into = all.find((c) => c.id === text(formData, "into"));

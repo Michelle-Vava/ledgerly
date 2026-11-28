@@ -91,7 +91,7 @@ export interface AccountSummary {
 
 export async function getAccountSummaries(): Promise<AccountSummary[]> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const categories = new Map(listCategories(db).map((c) => [c.id, c]));
   const transactions = listTransactions(db);
 
@@ -118,7 +118,7 @@ export const REGISTER_PAGE_SIZE = 50;
 
 export async function getAccountRegister(accountId: string, page: number): Promise<AccountRegisterView | null> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const account = listAccounts(db).find((a) => a.id === accountId);
   if (!account) return null;
 
@@ -150,7 +150,7 @@ export const TRANSACTIONS_PAGE_SIZE = 50;
  */
 export async function getTransactionsView(filter: TransactionFilter, page: number): Promise<TransactionsView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const accounts = listAccounts(db);
   const categories = listCategories(db);
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -182,7 +182,7 @@ export interface TransactionFormOptions {
 
 export async function getTransactionFormOptions(): Promise<TransactionFormOptions> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   return {
     accounts: listAccounts(db).filter((a) => !a.archived),
     categories: listCategories(db).filter((c) => !c.archived),
@@ -199,7 +199,7 @@ export interface TransactionEditView extends TransactionFormOptions {
 
 export async function getTransactionForEdit(id: string): Promise<TransactionEditView | null> {
   const options = await getTransactionFormOptions();
-  const db = getDb();
+  const db = await getDb();
   const rows = getTransactionGroup(db, id);
   if (rows.length === 0) return null;
   const allAccounts = new Map(listAccounts(db).map((a) => [a.id, a]));
@@ -222,7 +222,7 @@ export interface CategoriesView {
 
 export async function getCategoriesView(): Promise<CategoriesView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const rulesPerCategory: Record<string, number> = {};
   for (const r of listRules(db)) rulesPerCategory[r.categoryId] = (rulesPerCategory[r.categoryId] ?? 0) + 1;
   return {
@@ -251,7 +251,7 @@ export interface RulesView {
 
 export async function getRulesView(): Promise<RulesView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const accounts = listAccounts(db);
   const categories = listCategories(db);
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -283,7 +283,7 @@ export interface BudgetView {
 
 export async function getBudgetView(requestedMonth: string | undefined): Promise<BudgetView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const currentMonth = monthKey(todayISO());
   const month = isMonthKey(requestedMonth) ? requestedMonth : currentMonth;
 
@@ -336,7 +336,7 @@ export interface RecurringView {
 
 export async function getRecurringView(): Promise<RecurringView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const today = todayISO();
   const accounts = listAccounts(db);
   const categories = listCategories(db);
@@ -397,7 +397,7 @@ export interface ImportView {
 
 export async function getImportView(): Promise<ImportView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const accounts = listAccounts(db);
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
   return {
@@ -422,7 +422,7 @@ export interface ReportsView {
 
 export async function getReportsView(requested: string | undefined): Promise<ReportsView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const range: ReportRange = isReportRange(requested) ? requested : "12m";
   const today = todayISO();
   const accounts = listAccounts(db);
@@ -460,7 +460,7 @@ export interface AccountEditView {
 
 export async function getAccountEditView(id: string): Promise<AccountEditView | null> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const account = listAccounts(db).find((a) => a.id === id);
   if (!account) return null;
   return { account, ...accountHistory(db, id), today: todayISO() };
@@ -479,7 +479,7 @@ export interface SettingsView {
 
 export async function getSettingsView(): Promise<SettingsView> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const accounts = listAccounts(db);
   return {
     mainCurrency: listSettings(db).mainCurrency ?? "",
@@ -490,7 +490,7 @@ export async function getSettingsView(): Promise<SettingsView> {
 
 export async function getDashboard(): Promise<Dashboard> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const accounts = listAccounts(db);
   return buildDashboard({
     today: todayISO(),
@@ -516,7 +516,7 @@ export interface ReconcileView {
 
 export async function getReconcileView(accountId: string, includeLater: boolean): Promise<ReconcileView | null> {
   await connection();
-  const db = getDb();
+  const db = await getDb();
   const account = listAccounts(db).find((a) => a.id === accountId);
   if (!account) return null;
   const transactions = listTransactions(db, { accountId });

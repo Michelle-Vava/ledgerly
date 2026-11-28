@@ -38,11 +38,11 @@ yarn-error.log*
 .env*
 !.env.example
 
-# local database files
-/data/*.db
-/data/*.db-journal
-/data/*.db-wal
-/data/*.db-shm
+# local data: users, households and their ledgers (never committed)
+/data/
+
+# saved test sign-ins
+/playwright/.auth/
 
 # vercel
 .vercel
