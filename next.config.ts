@@ -4,9 +4,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   experimental: {
     serverActions: {
-      // Bank CSV exports can exceed the 1 MB default. The import page caps
-      // files at 5 MB; the extra room covers multipart encoding overhead.
-      bodySizeLimit: "6mb",
+      // Above the 1 MB default for uploads: backups (capped at 50 MB in the
+      // restore action) and bank CSVs (capped at 5 MB by the importer). The
+      // extra room covers multipart encoding overhead.
+      bodySizeLimit: "52mb",
     },
   },
   async redirects() {

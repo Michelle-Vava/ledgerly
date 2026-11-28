@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Budgets" };
 export default function BudgetsPage({ searchParams }: PageProps<"/budgets">) {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <Suspense fallback={<div className="h-[32rem] animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-900" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-128 animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-900" aria-busy="true" />}>
         <Budget searchParams={searchParams} />
       </Suspense>
     </div>
@@ -52,8 +52,8 @@ async function Budget({ searchParams }: Pick<PageProps<"/budgets">, "searchParam
       </section>
 
       <BudgetEditor
-        // Fresh editor state for each month, and after each save brings new numbers.
-        key={`${month}|${budget.lines.map((l) => `${l.category.id}:${l.budgeted}:${l.rollover}`).join(",")}`}
+        // A fresh editor per month; within a month it resyncs itself after saves.
+        key={month}
         month={month}
         currency={currency}
         lines={budget.lines}

@@ -149,6 +149,12 @@ export const importProfiles = sqliteTable("import_profiles", {
   updatedAt: text("updated_at").notNull(),
 });
 
+/** App-wide preferences as key/value pairs (e.g. "mainCurrency" -> "EUR"). */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
 /** How much is planned for one category in one month ("2026-11"). */
 export const budgets = sqliteTable(
   "budgets",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { copyPreviousMonth, fillFromAverages, saveBudgetMonth, type BudgetFormState } from "@/app/budgets/actions";
 import { WARNING_RATIO, type BudgetLine } from "@/domain/budgets";
 import { formatAmount, parseAmount, toDecimalString, type CurrencyCode } from "@/lib/money";
@@ -20,10 +20,21 @@ interface Props {
  * typing, and so a validation error never wipes what was typed.
  */
 export function BudgetEditor({ month, currency, lines, averages, hasPreviousBudgets }: Props) {
-  const initial = Object.fromEntries(lines.map((l) => [l.category.id, l.budgeted === 0 ? "" : toDecimalString(l.budgeted, currency)]));
-  const [amounts, setAmounts] = useState<Record<string, string>>(initial);
-  const [rollover, setRollover] = useState<Record<string, boolean>>(Object.fromEntries(lines.map((l) => [l.category.id, l.rollover])));
+  const amountsFrom = (ls: BudgetLine[]) => Object.fromEntries(ls.map((l) => [l.category.id, l.budgeted === 0 ? "" : toDecimalString(l.budgeted, currency)]));
+  const rolloverFrom = (ls: BudgetLine[]) => Object.fromEntries(ls.map((l) => [l.category.id, l.rollover]));
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => amountsFrom(lines));
+  const [rollover, setRollover] = useState<Record<string, boolean>>(() => rolloverFrom(lines));
   const [state, action, saving] = useActionState(saveBudgetMonth, EMPTY);
+
+  // When the saved numbers change on the server (after Save, Copy last month
+  // or Fill from average), show them. Resyncing here, rather than remounting
+  // the editor with a new key, keeps the "Budget saved." message on screen.
+  const saved = lines.map((l) => `${l.category.id}:${l.budgeted}:${l.rollover}`).join(",");
+  useEffect(() => {
+    setAmounts(amountsFrom(lines));
+    setRollover(rolloverFrom(lines));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved]);
 
   const budgetOf = (id: string) => {
     const parsed = parseAmount(amounts[id] ?? "", currency);

@@ -41,7 +41,10 @@ async function Register({ params, searchParams }: Pick<PageProps<"/accounts/[acc
           <h1 className="text-2xl font-semibold tracking-tight">{account.name}</h1>
           <p className="mt-1 text-sm text-neutral-500">
             {ACCOUNT_TYPE_INFO[account.type].label}
-            {account.institution ? ` · ${account.institution}` : ""} · opened {formatDisplayDate(account.openingDate)}
+            {account.institution ? ` · ${account.institution}` : ""} · opened {formatDisplayDate(account.openingDate)} ·{" "}
+            <Link href={`/accounts/${account.id}/edit`} className="underline">
+              Edit account
+            </Link>
           </p>
         </div>
         <Link

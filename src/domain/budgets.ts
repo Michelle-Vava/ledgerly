@@ -39,8 +39,12 @@ export function formatMonth(month: MonthKey): string {
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
-/** The main currency: the one most accounts use (ties go to the first account's). */
-export function budgetCurrency(accounts: readonly Account[]): CurrencyCode {
+/**
+ * The main currency: the one chosen in settings, or else the one most
+ * accounts use (ties go to the first account's).
+ */
+export function budgetCurrency(accounts: readonly Account[], preferred: CurrencyCode | null = null): CurrencyCode {
+  if (preferred) return preferred;
   const counts = new Map<CurrencyCode, number>();
   for (const a of accounts) counts.set(a.currency, (counts.get(a.currency) ?? 0) + 1);
   let best: CurrencyCode = accounts[0]?.currency ?? "USD";

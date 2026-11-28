@@ -11,9 +11,17 @@ export const metadata: Metadata = { title: "Accounts" };
 export default function AccountsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Accounts</h1>
-        <p className="mt-1 text-sm text-neutral-500">Balances include pending transactions.</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Accounts</h1>
+          <p className="mt-1 text-sm text-neutral-500">Balances include pending transactions.</p>
+        </div>
+        <Link
+          href="/accounts/new"
+          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+        >
+          Add account
+        </Link>
       </header>
       <Suspense fallback={<AccountsSkeleton />}>
         <AccountsOverview />
@@ -27,7 +35,15 @@ async function AccountsOverview() {
   if (summaries.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
-        No accounts yet. Run <code className="font-mono">npm run db:seed</code> to load demo data.
+        No accounts yet.{" "}
+        <Link href="/accounts/new" className="underline">
+          Add your first account
+        </Link>
+        , or load the demo household from{" "}
+        <Link href="/settings" className="underline">
+          Settings
+        </Link>
+        .
       </p>
     );
   }
@@ -98,6 +114,7 @@ function AccountTable({ title, rows }: { title: string; rows: AccountSummary[] }
                   <Link href={`/accounts/${account.id}`} className="font-medium hover:underline">
                     {account.name}
                   </Link>
+                  {account.archived && <span className="ml-2 rounded bg-neutral-200 px-1.5 py-0.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">Archived</span>}
                   {account.institution && <div className="text-xs text-neutral-500">{account.institution}</div>}
                 </td>
                 <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400">

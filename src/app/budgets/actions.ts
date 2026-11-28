@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { copyBudgets, listBudgets, setBudgets, setRollover } from "@/db/budget-repository";
 import { listAccounts, listCategories, listTransactions } from "@/db/repository";
 import { averageSpending, budgetCurrency, isMonthKey, monthlyActivity, parseBudgetInput, shiftMonth } from "@/domain/budgets";
+import { preferredCurrency } from "@/db/account-repository";
 import { getDb } from "@/server/db";
 
 export interface BudgetFormState {
@@ -27,7 +28,7 @@ export async function saveBudgetMonth(_prev: BudgetFormState, formData: FormData
   if (!isMonthKey(month)) return { errors: { form: "Unknown month." } };
 
   const db = getDb();
-  const currency = budgetCurrency(listAccounts(db));
+  const currency = budgetCurrency(listAccounts(db), preferredCurrency(db));
   const known = new Map(listCategories(db).map((c) => [c.id, c]));
 
   const errors: Record<string, string> = {};
@@ -67,7 +68,7 @@ export async function fillFromAverages(_prev: BudgetFormState, formData: FormDat
 
   const db = getDb();
   const accounts = listAccounts(db);
-  const currency = budgetCurrency(accounts);
+  const currency = budgetCurrency(accounts, preferredCurrency(db));
   const activity = monthlyActivity(listTransactions(db), accounts, currency);
   const taken = new Set(listBudgets(db).filter((b) => b.month === month).map((b) => b.categoryId));
 

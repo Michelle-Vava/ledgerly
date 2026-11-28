@@ -32,6 +32,7 @@ import {
 } from "@/domain/transaction-filter";
 import { addDays, monthKey, todayISO, type ISODate } from "@/lib/dates";
 import { listSchedules } from "@/db/recurring-repository";
+import { accountHistory, listSettings, preferredCurrency } from "@/db/account-repository";
 import { listImportBatches, listImportProfiles, type ImportBatch } from "@/db/import-repository";
 import type { ImportMapping } from "@/domain/csv-import";
 import {
@@ -285,7 +286,7 @@ export async function getBudgetView(requestedMonth: string | undefined): Promise
 
   const accounts = listAccounts(db);
   const categories = listCategories(db);
-  const currency = budgetCurrency(accounts);
+  const currency = budgetCurrency(accounts, preferredCurrency(db));
   const activity = monthlyActivity(listTransactions(db), accounts, currency);
   const budgets = listBudgets(db);
 
@@ -424,7 +425,7 @@ export async function getReportsView(requested: string | undefined): Promise<Rep
   const accounts = listAccounts(db);
   const categories = listCategories(db);
   const transactions = listTransactions(db);
-  const currency = budgetCurrency(accounts);
+  const currency = budgetCurrency(accounts, preferredCurrency(db));
   const firstDate = transactions.reduce<string | null>((min, t) => (min === null || t.date < min ? t.date : min), null);
   const months = resolveRange(range, monthKey(today), firstDate ? monthKey(firstDate) : null);
   const flows = monthlyFlows(transactions, accounts, categories, currency, months);
@@ -444,6 +445,43 @@ export async function getReportsView(requested: string | undefined): Promise<Rep
     netWorth: netWorthByMonth(transactions, accounts, currency, months, today),
     payees: topPayees(transactions, accounts, categories, currency, months),
     excludedCurrencies: [...new Set(accounts.map((a) => a.currency).filter((c) => c !== currency))],
+  };
+}
+
+export interface AccountEditView {
+  account: Account;
+  transactionCount: number;
+  firstTransactionDate: ISODate | null;
+  today: ISODate;
+}
+
+export async function getAccountEditView(id: string): Promise<AccountEditView | null> {
+  await connection();
+  const db = getDb();
+  const account = listAccounts(db).find((a) => a.id === id);
+  if (!account) return null;
+  return { account, ...accountHistory(db, id), today: todayISO() };
+}
+
+export async function getToday(): Promise<ISODate> {
+  await connection();
+  return todayISO();
+}
+
+export interface SettingsView {
+  mainCurrency: string;
+  automaticCurrency: CurrencyCode;
+  counts: { accounts: number; transactions: number; categories: number };
+}
+
+export async function getSettingsView(): Promise<SettingsView> {
+  await connection();
+  const db = getDb();
+  const accounts = listAccounts(db);
+  return {
+    mainCurrency: listSettings(db).mainCurrency ?? "",
+    automaticCurrency: budgetCurrency(accounts),
+    counts: { accounts: accounts.length, transactions: listTransactions(db).length, categories: listCategories(db).length },
   };
 }
 
