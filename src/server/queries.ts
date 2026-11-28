@@ -35,6 +35,9 @@ import { listSchedules } from "@/db/recurring-repository";
 import { accountHistory, listSettings, preferredCurrency } from "@/db/account-repository";
 import { listImportBatches, listImportProfiles, type ImportBatch } from "@/db/import-repository";
 import type { ImportMapping } from "@/domain/csv-import";
+import { buildDashboard, type Dashboard } from "@/domain/dashboard";
+import { getOpenReconciliation, listCompletedReconciliations, selectedIds } from "@/db/reconcile-repository";
+import { candidates as candidateTransactions, reconciledBalance, type Reconciliation } from "@/domain/reconcile";
 import {
   isReportRange,
   monthlyFlows,
@@ -482,6 +485,50 @@ export async function getSettingsView(): Promise<SettingsView> {
     mainCurrency: listSettings(db).mainCurrency ?? "",
     automaticCurrency: budgetCurrency(accounts),
     counts: { accounts: accounts.length, transactions: listTransactions(db).length, categories: listCategories(db).length },
+  };
+}
+
+export async function getDashboard(): Promise<Dashboard> {
+  await connection();
+  const db = getDb();
+  const accounts = listAccounts(db);
+  return buildDashboard({
+    today: todayISO(),
+    currency: budgetCurrency(accounts, preferredCurrency(db)),
+    accounts,
+    categories: listCategories(db),
+    transactions: listTransactions(db),
+    budgets: listBudgets(db),
+    rolloverCategoryIds: listRolloverCategoryIds(db),
+    schedules: listSchedules(db),
+  });
+}
+
+export interface ReconcileView {
+  account: Account;
+  today: ISODate;
+  open: Reconciliation | null;
+  selected: string[];
+  candidates: Transaction[];
+  reconciledBalance: number;
+  history: Reconciliation[];
+}
+
+export async function getReconcileView(accountId: string, includeLater: boolean): Promise<ReconcileView | null> {
+  await connection();
+  const db = getDb();
+  const account = listAccounts(db).find((a) => a.id === accountId);
+  if (!account) return null;
+  const transactions = listTransactions(db, { accountId });
+  const open = getOpenReconciliation(db, accountId);
+  return {
+    account,
+    today: todayISO(),
+    open,
+    selected: open ? [...selectedIds(db, open.id)] : [],
+    candidates: open ? candidateTransactions(transactions, accountId, open.statementDate, includeLater) : [],
+    reconciledBalance: reconciledBalance(account, transactions),
+    history: listCompletedReconciliations(db, accountId),
   };
 }
 

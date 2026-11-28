@@ -28,7 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           this one element only; mismatches inside the app still report. */}
       <body className="min-h-full md:flex" suppressHydrationWarning>
         <aside className="border-b border-neutral-200 bg-neutral-50 px-4 py-4 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 dark:border-neutral-800 dark:bg-neutral-900">
-          <Link href="/accounts" className="mb-6 block px-3 text-lg font-semibold tracking-tight">
+          <Link href="/" className="mb-6 block px-3 text-lg font-semibold tracking-tight">
             Ledgerly
           </Link>
           <nav aria-label="Main">

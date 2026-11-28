@@ -44,6 +44,9 @@
   --viz-series-2: #eb6834;
   --viz-good-text: #006300;
   --viz-critical: #d03b3b;
+  --viz-warning: #fab219;
+  /* Meter track: a lighter step of the blue ramp the fill comes from. */
+  --viz-track: #cde2fb;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -59,6 +62,8 @@
     --viz-series-2: #d95926;
     --viz-good-text: #0ca30c;
     --viz-critical: #d03b3b;
+    --viz-warning: #fab219;
+    --viz-track: #184f95;
   }
 }
 
@@ -74,6 +79,8 @@
   --viz-series-2: #d95926;
   --viz-good-text: #0ca30c;
   --viz-critical: #d03b3b;
+  --viz-warning: #fab219;
+  --viz-track: #184f95;
 }
 
 body {

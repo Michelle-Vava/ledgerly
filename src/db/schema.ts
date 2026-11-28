@@ -149,6 +149,42 @@ export const importProfiles = sqliteTable("import_profiles", {
   updatedAt: text("updated_at").notNull(),
 });
 
+/**
+ * Checking an account against a bank statement. While in progress the
+ * ticked transactions live in reconciliation_items; on completion they are
+ * marked reconciled (locked), and the items record which ones, for undo.
+ */
+export const reconciliations = sqliteTable(
+  "reconciliations",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    statementDate: text("statement_date").notNull(),
+    /** Signed like the account balance: negative for money owed on a card. */
+    statementBalance: integer("statement_balance").notNull(),
+    status: text("status", { enum: ["in_progress", "completed"] }).notNull(),
+    adjustmentTransactionId: text("adjustment_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
+    createdAt: text("created_at").notNull(),
+    completedAt: text("completed_at"),
+  },
+  (t) => [index("reconciliations_account_idx").on(t.accountId, t.status)],
+);
+
+export const reconciliationItems = sqliteTable(
+  "reconciliation_items",
+  {
+    reconciliationId: text("reconciliation_id")
+      .notNull()
+      .references(() => reconciliations.id, { onDelete: "cascade" }),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.reconciliationId, t.transactionId] })],
+);
+
 /** App-wide preferences as key/value pairs (e.g. "mainCurrency" -> "EUR"). */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),

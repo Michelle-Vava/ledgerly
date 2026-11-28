@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures";
 
 const PAGES: [path: string, heading: string | RegExp][] = [
+  ["/", "Overview"],
   ["/accounts", "Accounts"],
   ["/transactions", "Transactions"],
   ["/budgets", /^[A-Z][a-z]+ \d{4}$/],
@@ -28,9 +29,13 @@ test.describe("every page", () => {
     await expect(nav.getByRole("link", { name: "Reports" })).toHaveAttribute("aria-current", "page");
   });
 
-  test("/ forwards to accounts, and unknown pages show a 404", async ({ page }) => {
+  test("the overview leads with net worth, and unknown pages show a 404", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveURL(/\/accounts$/);
+    await expect(page.getByRole("region", { name: "Net worth" })).toContainText("since the end of last month");
+    await expect(page.getByRole("region", { name: "Recent transactions" }).getByRole("listitem")).toHaveCount(8);
+    // The overview link is only "current" on the overview itself.
+    await page.goto("/accounts");
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current", "page");
     // notFound() runs inside a Suspense boundary after the page shell has
     // started streaming, so check what the reader sees, not the status code.
     await page.goto("/accounts/acc_does_not_exist");

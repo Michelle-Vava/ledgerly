@@ -44,6 +44,10 @@ async function Register({ params, searchParams }: Pick<PageProps<"/accounts/[acc
             {account.institution ? ` · ${account.institution}` : ""} · opened {formatDisplayDate(account.openingDate)} ·{" "}
             <Link href={`/accounts/${account.id}/edit`} className="underline">
               Edit account
+            </Link>{" "}
+            ·{" "}
+            <Link href={`/accounts/${account.id}/reconcile`} className="underline">
+              Reconcile
             </Link>
           </p>
         </div>
@@ -101,6 +105,11 @@ async function Register({ params, searchParams }: Pick<PageProps<"/accounts/[acc
                   >
                     {tx.payee}
                   </Link>
+                  {tx.status === "reconciled" && (
+                    <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs not-italic text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" title="Matched to a bank statement and locked">
+                      Reconciled
+                    </span>
+                  )}
                   {tx.status === "pending" && (
                     <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs not-italic text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                       Pending

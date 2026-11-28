@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 export const NAV_ITEMS = [
+  { href: "/", label: "Overview" },
   { href: "/accounts", label: "Accounts" },
   { href: "/transactions", label: "Transactions" },
   { href: "/budgets", label: "Budgets" },
@@ -22,7 +23,9 @@ const active = "bg-neutral-200 text-neutral-900 dark:bg-neutral-800 dark:text-ne
 /** Sidebar links with the current section highlighted. */
 export function NavLinks() {
   const pathname = usePathname();
-  return <NavList activeHref={NAV_ITEMS.find((i) => pathname.startsWith(i.href))?.href ?? null} />;
+  // "/" must match exactly, or every page would count as the overview.
+  const current = NAV_ITEMS.find((i) => (i.href === "/" ? pathname === "/" : pathname === i.href || pathname.startsWith(`${i.href}/`)));
+  return <NavList activeHref={current?.href ?? null} />;
 }
 
 /**
