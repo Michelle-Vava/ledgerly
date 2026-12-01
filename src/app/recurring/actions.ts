@@ -23,7 +23,7 @@ import {
 import { findMatchingRule, isRuleEligible } from "@/domain/rules";
 import { buildTransactions } from "@/domain/transaction-form";
 import { todayISO } from "@/lib/dates";
-import { getWritableDb } from "@/server/db";
+import { getWritableDb, getWriter } from "@/server/db";
 
 export interface ScheduleFormState {
   errors: ScheduleErrors;
@@ -110,7 +110,8 @@ export async function enterOccurrence(_prev: OccurrenceState, formData: FormData
   });
 
   try {
-    postOccurrence(db, schedule.id, index, rows);
+    const { actor } = await getWriter();
+    postOccurrence(db, schedule.id, index, rows, { ...actor, label: `Entered ${schedule.name} (recurring)` });
   } catch (error) {
     if (error instanceof LedgerValidationError) return { error: error.problems.flatMap((p) => p.errors).join(" ") };
     throw error;

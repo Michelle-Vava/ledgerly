@@ -8,7 +8,7 @@ import { defaultCategories } from "@/domain/default-categories";
 import { MAX_BACKUP_BYTES, parseBackup } from "@/domain/backup";
 import { todayISO } from "@/lib/dates";
 import { isCurrencyCode } from "@/lib/money";
-import { getWritableDb } from "@/server/db";
+import { getWritableDb, getWriter } from "@/server/db";
 import { loadDemoData } from "@/server/demo";
 
 export interface SettingsState {
@@ -43,7 +43,8 @@ export async function restoreBackup(_prev: SettingsState, formData: FormData): P
   const parsed = parseBackup(await file.text());
   if (!parsed.ok) return { error: parsed.error };
   try {
-    restoreAll(await getWritableDb("owner"), parsed.backup.data);
+    const { db, actor } = await getWriter("owner");
+    restoreAll(db, parsed.backup.data, { ...actor, label: `Restored a backup` });
   } catch (error) {
     // Nothing was changed: the restore runs in one transaction that rolled back.
     if (error instanceof LedgerValidationError) return { error: `The backup's transactions don't add up: ${error.message}` };
@@ -58,7 +59,8 @@ export async function restoreBackup(_prev: SettingsState, formData: FormData): P
 
 export async function loadDemo(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   if (text(formData, "confirm").trim().toUpperCase() !== "DEMO") return { error: "Type DEMO to confirm." };
-  const summary = loadDemoData(await getWritableDb("owner"), todayISO());
+  const { db, actor } = await getWriter("owner");
+  const summary = loadDemoData(db, todayISO(), undefined, { ...actor, label: "Loaded the demo household" });
   refresh();
   return { message: `Loaded the demo household: ${summary.transactions} transactions across ${summary.accounts} accounts.` };
 }

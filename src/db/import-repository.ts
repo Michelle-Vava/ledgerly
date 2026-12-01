@@ -4,7 +4,7 @@ import type { ImportMapping } from "@/domain/csv-import";
 import { parseStoredMapping } from "@/domain/csv-import";
 import type { Transaction } from "@/domain/types";
 import type { Db } from "./client";
-import { replaceTransactions } from "./repository";
+import { replaceTransactions, type JournalMeta } from "./repository";
 import { importBatchItems, importBatches, importProfiles } from "./schema";
 
 export interface ImportBatch {
@@ -27,9 +27,10 @@ export function recordImport(
   db: Db,
   batch: Omit<ImportBatch, "remaining" | "importedCount">,
   rows: readonly Transaction[],
+  meta: JournalMeta = { label: `Imported ${batch.fileName}` },
 ): void {
   db.transaction(() => {
-    replaceTransactions(db, [], rows);
+    replaceTransactions(db, [], rows, meta);
     db.insert(importBatches).values({ ...batch, importedCount: rows.length }).run();
     for (let i = 0; i < rows.length; i += 500) {
       db.insert(importBatchItems)
@@ -70,7 +71,7 @@ export function undoImport(db: Db, batchId: string): number {
       .where(eq(importBatchItems.batchId, batchId))
       .all()
       .map((r) => r.id);
-    if (ids.length > 0) replaceTransactions(db, ids, []);
+    if (ids.length > 0) replaceTransactions(db, ids, [], { label: "Undid an import" });
     db.delete(importBatches).where(eq(importBatches.id, batchId)).run();
     return ids.length;
   });

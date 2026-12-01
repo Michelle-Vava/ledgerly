@@ -3,6 +3,8 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { RuleAssignment, ValidRuleInput } from "@/domain/rules";
 import type { Category, CategoryRule } from "@/domain/types";
 import type { Db } from "./client";
+import { recordChange, type JournalMeta } from "./journal-repository";
+import { getTransactionsByIds } from "./repository";
 import { budgets, categories, categoryRules, transactionSplits, transactions } from "./schema";
 
 /* ---------- Categories ---------- */
@@ -45,8 +47,14 @@ export function deleteUnusedCategory(db: Db, id: string): boolean {
  * transactions, split lines and rules. One database transaction, so a
  * failure part-way leaves both categories untouched.
  */
-export function mergeCategories(db: Db, fromId: string, intoId: string): { moved: number } {
+export function mergeCategories(db: Db, fromId: string, intoId: string, meta: JournalMeta = { label: "Merged categories" }): { moved: number } {
   return db.transaction(() => {
+    // Every transaction touching the old category, before and after, for the journal.
+    const affected = [
+      ...db.select({ id: transactions.id }).from(transactions).where(eq(transactions.categoryId, fromId)).all(),
+      ...db.select({ id: transactionSplits.transactionId }).from(transactionSplits).where(eq(transactionSplits.categoryId, fromId)).all(),
+    ].map((r) => r.id);
+    const before = getTransactionsByIds(db, affected);
     const moved =
       db.update(transactions).set({ categoryId: intoId }).where(eq(transactions.categoryId, fromId)).run().changes +
       db.update(transactionSplits).set({ categoryId: intoId }).where(eq(transactionSplits.categoryId, fromId)).run().changes;
@@ -59,6 +67,8 @@ export function mergeCategories(db: Db, fromId: string, intoId: string): { moved
     `);
     // The old category's own budget rows and settings go with it (ON DELETE CASCADE).
     db.delete(categories).where(eq(categories.id, fromId)).run();
+    // Money moved from one category to another: reverse and re-post those entries.
+    recordChange(db, before, getTransactionsByIds(db, affected), meta);
     return { moved };
   });
 }
@@ -105,8 +115,9 @@ export function moveRule(db: Db, id: string, direction: "up" | "down"): void {
  * uncategorized, unsplit, not a transfer and not reconciled, so a change made
  * since the plan was computed is never overwritten.
  */
-export function applyRuleAssignments(db: Db, assignments: readonly RuleAssignment[]): number {
+export function applyRuleAssignments(db: Db, assignments: readonly RuleAssignment[], meta: JournalMeta = { label: "Applied categorization rules" }): number {
   return db.transaction(() => {
+    const before = getTransactionsByIds(db, assignments.map((a) => a.transactionId));
     let changed = 0;
     const byCategory = new Map<string, string[]>();
     for (const a of assignments) byCategory.set(a.categoryId, [...(byCategory.get(a.categoryId) ?? []), a.transactionId]);
@@ -128,6 +139,12 @@ export function applyRuleAssignments(db: Db, assignments: readonly RuleAssignmen
           .run().changes;
       }
     }
+    // Journal only the rows that actually changed (some may have been skipped above).
+    const after = getTransactionsByIds(db, before.map((t) => t.id));
+    const was = new Map(before.map((t) => [t.id, t.categoryId]));
+    const changedRows = after.filter((t) => was.get(t.id) !== t.categoryId);
+    const changedIds = new Set(changedRows.map((t) => t.id));
+    recordChange(db, before.filter((t) => changedIds.has(t.id)), changedRows, meta);
     return changed;
   });
 }

@@ -9,7 +9,7 @@ import {
 } from "@/db/category-repository";
 import { listCategories } from "@/db/repository";
 import { categoryIdFor, mergeProblem, validateCategoryInput, type CategoryErrors } from "@/domain/categories";
-import { getWritableDb } from "@/server/db";
+import { getWritableDb, getWriter } from "@/server/db";
 
 export interface CategoryFormState {
   errors: CategoryErrors;
@@ -77,7 +77,8 @@ export async function mergeCategory(_prev: CategoryFormState, formData: FormData
   const problem = mergeProblem(from, into);
   if (problem) return { errors: { form: problem } };
 
-  const { moved } = mergeCategories(db, from!.id, into!.id);
+  const { actor } = await getWriter();
+  const { moved } = mergeCategories(db, from!.id, into!.id, { ...actor, label: `Merged ${from!.name} into ${into!.name}` });
   refresh();
   return { errors: {}, message: `Merged “${from!.name}” into “${into!.name}”: ${moved} item${moved === 1 ? "" : "s"} moved.` };
 }

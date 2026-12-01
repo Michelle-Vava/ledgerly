@@ -185,6 +185,60 @@ export const reconciliationItems = sqliteTable(
   (t) => [primaryKey({ columns: [t.reconciliationId, t.transactionId] })],
 );
 
+/*
+ * The journal: an append-only, double-entry record of every change to money.
+ * Rows here are never updated (database triggers refuse it, see
+ * src/db/journal-repository.ts); an edit is a reversal plus a new entry.
+ */
+
+/** One user action: who, when, and what it was called. */
+export const journalOperations = sqliteTable("journal_operations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: text("at").notNull(),
+  actorId: text("actor_id"),
+  actorName: text("actor_name"),
+  label: text("label").notNull(),
+  /** Set when this operation undid another. */
+  undoOf: integer("undo_of"),
+});
+
+export const journalEntries = sqliteTable(
+  "journal_entries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    operationId: integer("operation_id")
+      .notNull()
+      .references(() => journalOperations.id),
+    /** A transaction id, a transfer group id, or "opening:<account id>". */
+    sourceId: text("source_id").notNull(),
+    kind: text("kind", { enum: ["post", "reversal"] }).notNull(),
+    /** For reversals: the entry being cancelled. Each entry can be reversed once. */
+    reverses: integer("reverses"),
+    occurredOn: text("occurred_on").notNull(),
+    /** The rows (or account) as they were, as JSON: what the activity log describes and undo restores. */
+    snapshot: text("snapshot").notNull(),
+  },
+  (t) => [
+    index("journal_entries_source_idx").on(t.sourceId),
+    index("journal_entries_operation_idx").on(t.operationId),
+    uniqueIndex("journal_entries_reverses_idx").on(t.reverses),
+  ],
+);
+
+export const postings = sqliteTable(
+  "postings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => journalEntries.id),
+    ledgerAccount: text("ledger_account").notNull(),
+    amount: integer("amount").notNull(),
+    currency: text("currency").notNull(),
+  },
+  (t) => [index("postings_entry_idx").on(t.entryId), index("postings_ledger_idx").on(t.ledgerAccount)],
+);
+
 /** App-wide preferences as key/value pairs (e.g. "mainCurrency" -> "EUR"). */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),

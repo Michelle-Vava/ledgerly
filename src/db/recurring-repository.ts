@@ -2,7 +2,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { RecurringSchedule, Transaction } from "@/domain/types";
 import type { Db } from "./client";
-import { replaceTransactions } from "./repository";
+import { replaceTransactions, type JournalMeta } from "./repository";
 import { recurringSchedules } from "./schema";
 
 export function listSchedules(db: Db): RecurringSchedule[] {
@@ -41,11 +41,17 @@ export function advanceSchedule(db: Db, id: string, expectedIndex: number): bool
  * one database transaction. Returns false, writing nothing, if the
  * occurrence was already handled.
  */
-export function postOccurrence(db: Db, id: string, expectedIndex: number, rows: readonly Transaction[]): boolean {
+export function postOccurrence(
+  db: Db,
+  id: string,
+  expectedIndex: number,
+  rows: readonly Transaction[],
+  meta: JournalMeta = { label: "Entered a recurring bill" },
+): boolean {
   return db.transaction(() => {
     if (!advanceSchedule(db, id, expectedIndex)) return false;
     // Throws on invalid rows, which rolls the advance back too.
-    replaceTransactions(db, [], rows);
+    replaceTransactions(db, [], rows, meta);
     return true;
   });
 }

@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { recordImport, saveImportProfile, undoImport as undoBatch } from "@/db/import-repository";
 import { LedgerValidationError } from "@/db/repository";
 import { parseStoredMapping, toTransactions, type ImportMapping } from "@/domain/csv-import";
-import { getWritableDb } from "@/server/db";
+import { getWritableDb, getWriter } from "@/server/db";
 import { analyzeImport, type AnalyzedRow } from "@/server/import";
 import type { RowError } from "@/domain/csv-import";
 import type { CurrencyCode } from "@/lib/money";
@@ -47,7 +47,7 @@ export async function runImport(_prev: ImportState, formData: FormData): Promise
   const mapping = readMapping(formData);
   if (!mapping) return { status: "error", error: "The column mapping is incomplete." };
   const accountId = text(formData, "accountId");
-  const db = await getWritableDb();
+  const { db, actor } = await getWriter();
   const analysis = analyzeImport(db, accountId, text(formData, "csv"), mapping);
   if (!analysis.ok) return { status: "error", error: analysis.error };
 
@@ -68,18 +68,20 @@ export async function runImport(_prev: ImportState, formData: FormData): Promise
   const transactions = toTransactions(chosen, accountId, { newId: () => `tx_${randomUUID()}`, now }, (_tx, row) => categoryByLine.get(row.line) ?? null);
 
   const batchId = `imp_${randomUUID()}`;
+  const fileName = text(formData, "fileName").slice(0, 200) || "import.csv";
   try {
     recordImport(
       db,
       {
         id: batchId,
         accountId,
-        fileName: text(formData, "fileName").slice(0, 200) || "import.csv",
+        fileName,
         duplicateCount: analysis.rows.filter((r) => r.duplicateOf !== null).length,
         errorCount: analysis.errors.length,
         createdAt: now,
       },
       transactions,
+      { ...actor, label: `Imported ${fileName}` },
     );
   } catch (error) {
     if (error instanceof LedgerValidationError) return { status: "error", error: error.problems.flatMap((p) => p.errors).slice(0, 3).join(" ") };

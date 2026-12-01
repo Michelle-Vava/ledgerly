@@ -4,6 +4,7 @@ import { listBudgets, listRolloverCategoryIds, setBudgets, setRollover } from ".
 import { listRules } from "./category-repository";
 import type { Db } from "./client";
 import { listSettings, setSetting } from "./account-repository";
+import { resetJournal, type JournalMeta } from "./journal-repository";
 import { listSchedules, insertSchedule } from "./recurring-repository";
 import { insertAccounts, insertCategories, insertTransactions, listAccounts, listCategories, listTransactions } from "./repository";
 import {
@@ -46,6 +47,8 @@ export function clearEverything(db: Db): void {
     db.delete(categories).run();
     db.delete(accounts).run();
     db.delete(settings).run();
+    // A wiped (or restored) ledger starts a new journal; its history went with it.
+    resetJournal(db);
   });
 }
 
@@ -54,12 +57,12 @@ export function clearEverything(db: Db): void {
  * is rejected (a split that doesn't add up, a rule for a missing category,
  * a duplicate id), nothing changes and the current data stays as it was.
  */
-export function restoreAll(db: Db, data: BackupData): void {
+export function restoreAll(db: Db, data: BackupData, meta: JournalMeta = { label: "Restored a backup" }): void {
   db.transaction(() => {
     clearEverything(db);
-    insertAccounts(db, data.accounts);
+    insertAccounts(db, data.accounts, meta);
     insertCategories(db, data.categories);
-    insertTransactions(db, data.transactions);
+    insertTransactions(db, data.transactions, meta);
     if (data.rules.length > 0) db.insert(categoryRules).values(data.rules).run();
     const byMonth = new Map<string, { categoryId: string; amount: number }[]>();
     for (const b of data.budgets) byMonth.set(b.month, [...(byMonth.get(b.month) ?? []), b]);

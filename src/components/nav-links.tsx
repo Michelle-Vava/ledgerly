@@ -13,6 +13,7 @@ export const NAV_ITEMS = [
   { href: "/categories", label: "Categories" },
   { href: "/rules", label: "Rules" },
   { href: "/import", label: "Import" },
+  { href: "/activity", label: "Activity" },
   { href: "/settings", label: "Settings" },
 ] as const;
 

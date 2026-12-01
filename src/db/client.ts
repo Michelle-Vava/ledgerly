@@ -3,6 +3,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { ensureJournal, installJournalGuards } from "./journal-repository";
 import * as schema from "./schema";
 
 export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
@@ -29,5 +30,9 @@ export function openDatabase(file: string = process.env.LEDGERLY_DB_PATH ?? DEFA
 
   const db = drizzle({ client: sqlite, schema });
   migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  // The journal is append-only at the database level, and a ledger from before
+  // the journal existed gets one started from its current data.
+  installJournalGuards(db);
+  ensureJournal(db);
   return db;
 }

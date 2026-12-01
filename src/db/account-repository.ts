@@ -4,14 +4,26 @@ import type { AccountHistory, ValidAccount } from "@/domain/accounts";
 import type { Account } from "@/domain/types";
 import { isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import type { Db } from "./client";
+import { recordOpenings, type JournalMeta } from "./journal-repository";
 import { accounts, settings, transactions } from "./schema";
 
-export function createAccount(db: Db, account: Account): void {
-  db.insert(accounts).values(account).run();
+export function createAccount(db: Db, account: Account, meta: JournalMeta = { label: `Added account ${account.name}` }): void {
+  db.transaction(() => {
+    db.insert(accounts).values(account).run();
+    recordOpenings(db, [{ accountId: account.id, account }], meta);
+  });
 }
 
-export function updateAccount(db: Db, id: string, patch: Partial<ValidAccount & { archived: boolean }>): void {
-  db.update(accounts).set(patch).where(eq(accounts.id, id)).run();
+export function updateAccount(db: Db, id: string, patch: Partial<ValidAccount & { archived: boolean }>, meta?: JournalMeta): void {
+  db.transaction(() => {
+    const before = db.select().from(accounts).where(eq(accounts.id, id)).get();
+    db.update(accounts).set(patch).where(eq(accounts.id, id)).run();
+    const after = db.select().from(accounts).where(eq(accounts.id, id)).get();
+    // Only a change to the opening balance, date or currency is a change to money.
+    if (before && after && (before.openingBalance !== after.openingBalance || before.openingDate !== after.openingDate || before.currency !== after.currency)) {
+      recordOpenings(db, [{ accountId: id, account: after }], meta ?? { label: `Changed the opening balance of ${after.name}` });
+    }
+  });
 }
 
 export function accountHistory(db: Db, id: string): AccountHistory {
@@ -27,8 +39,11 @@ export function accountHistory(db: Db, id: string): AccountHistory {
 export function deleteEmptyAccount(db: Db, id: string): boolean {
   return db.transaction(() => {
     if (accountHistory(db, id).transactionCount > 0) return false;
+    const name = db.select({ name: accounts.name }).from(accounts).where(eq(accounts.id, id)).get()?.name ?? "an account";
     // Rules limited to it, its schedules and its import history go with it (ON DELETE CASCADE).
     db.delete(accounts).where(eq(accounts.id, id)).run();
+    // Its opening balance leaves the books with it.
+    recordOpenings(db, [{ accountId: id, account: null }], { label: `Deleted account ${name}` });
     return true;
   });
 }

@@ -17,7 +17,7 @@ import {
 } from "@/domain/transaction-form";
 import { listRules } from "@/db/category-repository";
 import { findMatchingRule, isRuleEligible } from "@/domain/rules";
-import { getWritableDb } from "@/server/db";
+import { getWriter } from "@/server/db";
 
 export interface TransactionFormState {
   errors: FormErrors;
@@ -44,7 +44,7 @@ export async function saveTransaction(
   );
   const editingId = text(formData, "id");
   const returnTo = safeReturnPath(text(formData, "returnTo"));
-  const db = await getWritableDb();
+  const { db, actor } = await getWriter();
 
   const existing = editingId ? getTransactionGroup(db, editingId) : [];
   if (editingId && existing.length === 0) {
@@ -80,6 +80,7 @@ export async function saveTransaction(
       db,
       existing.map((t) => t.id),
       toSave,
+      { ...actor, label: existing.length > 0 ? "Edited a transaction" : values.kind === "transfer" ? "Added a transfer" : "Added a transaction" },
     );
   } catch (error) {
     if (error instanceof LedgerValidationError) {
@@ -99,7 +100,7 @@ export async function deleteTransaction(
 ): Promise<TransactionFormState> {
   const id = text(formData, "id");
   const returnTo = safeReturnPath(text(formData, "returnTo"));
-  const db = await getWritableDb();
+  const { db, actor } = await getWriter();
 
   const rows = getTransactionGroup(db, id);
   if (rows.length > 0) {
@@ -108,6 +109,7 @@ export async function deleteTransaction(
         db,
         rows.map((r) => r.id),
         [],
+        { ...actor, label: rows.length > 1 ? "Deleted a transfer" : "Deleted a transaction" },
       );
     } catch (error) {
       if (error instanceof LedgerValidationError) {

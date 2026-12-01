@@ -36,6 +36,10 @@ import { accountHistory, listSettings, preferredCurrency } from "@/db/account-re
 import { listImportBatches, listImportProfiles, type ImportBatch } from "@/db/import-repository";
 import type { ImportMapping } from "@/domain/csv-import";
 import { buildDashboard, type Dashboard } from "@/domain/dashboard";
+import { checkJournal, listOperations, trialBalance, type JournalCheck, type TrialBalanceLine } from "@/db/journal-repository";
+import { undoProblem } from "@/db/activity-repository";
+import { changesOf, describeChange } from "@/domain/journal";
+import { requireSession } from "@/server/session";
 import { getOpenReconciliation, listCompletedReconciliations, selectedIds } from "@/db/reconcile-repository";
 import { candidates as candidateTransactions, reconciledBalance, type Reconciliation } from "@/domain/reconcile";
 import {
@@ -529,6 +533,71 @@ export async function getReconcileView(accountId: string, includeLater: boolean)
     candidates: open ? candidateTransactions(transactions, accountId, open.statementDate, includeLater) : [],
     reconciledBalance: reconciledBalance(account, transactions),
     history: listCompletedReconciliations(db, accountId),
+  };
+}
+
+export interface ActivityItem {
+  id: number;
+  at: string;
+  actorName: string | null;
+  label: string;
+  undoOf: number | null;
+  lines: string[];
+  more: number;
+  /** Null when it can be undone; otherwise why not. */
+  undoProblem: string | null;
+}
+
+export interface ActivityView {
+  items: ActivityItem[];
+  check: JournalCheck;
+  trialBalance: (TrialBalanceLine & { name: string; kind: string })[];
+  canWrite: boolean;
+}
+
+const MAX_LINES = 6;
+
+export async function getActivityView(): Promise<ActivityView> {
+  await connection();
+  const session = await requireSession();
+  const db = await getDb();
+  const accounts = listAccounts(db);
+  const categories = listCategories(db);
+  const names = {
+    accounts: new Map(accounts.map((a) => [a.id, a])),
+    categories: new Map(categories.map((c) => [c.id, c])),
+  };
+
+  const items = listOperations(db, 40).map((op) => {
+    const changes = changesOf(op.entries.map((e) => ({ sourceId: e.sourceId, kind: e.kind, rows: e.rows })));
+    const opening = op.entries.filter((e) => e.sourceId.startsWith("opening:") && e.kind === "post").length;
+    const lines = changes.map((c) => describeChange(c, names));
+    if (opening > 0) lines.push(`${opening} opening balance${opening === 1 ? "" : "s"} recorded`);
+    return {
+      id: op.id,
+      at: op.at,
+      actorName: op.actorName,
+      label: op.label,
+      undoOf: op.undoOf,
+      lines: lines.slice(0, MAX_LINES),
+      more: Math.max(0, lines.length - MAX_LINES),
+      undoProblem: undoProblem(db, op),
+    };
+  });
+
+  const nameOf = (ledgerAccount: string) => {
+    const [kind, id] = ledgerAccount.split(":");
+    if (kind === "account") return { kind: "Account", name: names.accounts.get(id)?.name ?? `deleted account (${id})` };
+    if (kind === "category") return { kind: "Category", name: names.categories.get(id)?.name ?? `deleted category (${id})` };
+    if (kind === "equity") return { kind: "Equity", name: "Opening balances" };
+    return { kind: "Suspense", name: "Uncategorized" };
+  };
+
+  return {
+    items,
+    check: checkJournal(db),
+    trialBalance: trialBalance(db).map((l) => ({ ...l, ...nameOf(l.ledgerAccount) })),
+    canWrite: session.role !== "viewer",
   };
 }
 

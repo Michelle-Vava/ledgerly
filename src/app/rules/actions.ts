@@ -12,7 +12,7 @@ import {
 } from "@/db/category-repository";
 import { listAccounts, listCategories, listTransactions } from "@/db/repository";
 import { planRuleApplication, validateRuleInput, type RuleErrors } from "@/domain/rules";
-import { getWritableDb } from "@/server/db";
+import { getWritableDb, getWriter } from "@/server/db";
 
 export interface RuleFormState {
   errors: RuleErrors & { form?: string };
@@ -90,9 +90,9 @@ export async function moveRule(formData: FormData): Promise<void> {
 
 /** Categorizes every uncategorized transaction that a rule matches. */
 export async function applyRules(_prev: RuleFormState, _formData: FormData): Promise<RuleFormState> {
-  const db = await getWritableDb();
+  const { db, actor } = await getWriter();
   const plan = planRuleApplication(listRules(db), listTransactions(db));
-  const changed = applyRuleAssignments(db, plan);
+  const changed = applyRuleAssignments(db, plan, { ...actor, label: "Applied categorization rules" });
   refresh();
   return { errors: {}, message: changed === 0 ? "Nothing to categorize." : `Categorized ${changed} transaction${changed === 1 ? "" : "s"}.` };
 }

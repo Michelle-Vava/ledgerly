@@ -50,6 +50,13 @@
       "when": 1795833571771,
       "tag": "0006_bent_vision",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796099629520,
+      "tag": "0007_absurd_absorbing_man",
+      "breakpoints": true
     }
   ]
 }

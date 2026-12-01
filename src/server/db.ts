@@ -22,3 +22,12 @@ export async function getWritableDb(minimum: Role = "editor"): Promise<Db> {
   const session = await requireRole(minimum);
   return openHouseholdDb(session.household.id);
 }
+
+/**
+ * The writable database plus who is writing, so journal entries record the
+ * person behind each change ("Sam edited Corner Pantry").
+ */
+export async function getWriter(minimum: Role = "editor"): Promise<{ db: Db; actor: { actorId: string; actorName: string } }> {
+  const session = await requireRole(minimum);
+  return { db: openHouseholdDb(session.household.id), actor: { actorId: session.user.id, actorName: session.user.name } };
+}

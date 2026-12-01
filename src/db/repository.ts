@@ -8,7 +8,10 @@ import type { ISODate } from "@/lib/dates";
 import type { Account, Category, Split, Transaction } from "@/domain/types";
 import { validateTransaction, validateTransferPair } from "@/domain/validation";
 import type { Db } from "./client";
+import { recordChange, recordOpenings, resetJournal, type JournalMeta } from "./journal-repository";
 import { accounts, categories, transactionSplits, transactions } from "./schema";
+
+export type { JournalMeta };
 
 export class LedgerValidationError extends Error {
   constructor(public readonly problems: { transactionId: string; errors: string[] }[]) {
@@ -22,9 +25,12 @@ export class LedgerValidationError extends Error {
 
 /* ---------- Accounts and categories ---------- */
 
-export function insertAccounts(db: Db, rows: readonly Account[]): void {
+export function insertAccounts(db: Db, rows: readonly Account[], meta: JournalMeta = { label: "Added accounts" }): void {
   if (rows.length === 0) return;
-  db.insert(accounts).values([...rows]).run();
+  db.transaction(() => {
+    db.insert(accounts).values([...rows]).run();
+    recordOpenings(db, rows.map((a) => ({ accountId: a.id, account: a })), meta);
+  });
 }
 
 export function listAccounts(db: Db): Account[] {
@@ -46,10 +52,13 @@ export function listCategories(db: Db): Category[] {
  * Inserts transactions and their splits in one database transaction: either
  * all rows land or none do. Transfer sides must arrive together.
  */
-export function insertTransactions(db: Db, rows: readonly Transaction[]): void {
+export function insertTransactions(db: Db, rows: readonly Transaction[], meta: JournalMeta = { label: "Added transactions" }): void {
   if (rows.length === 0) return;
   assertValid(db, rows);
-  db.transaction(() => writeRows(db, rows));
+  db.transaction(() => {
+    writeRows(db, rows);
+    recordChange(db, [], rows, meta);
+  });
 }
 
 /**
@@ -60,7 +69,12 @@ export function insertTransactions(db: Db, rows: readonly Transaction[]): void {
  *   delete: replaceTransactions(db, oldIds, [])
  * Reconciled rows are locked: they match a bank statement and must not move.
  */
-export function replaceTransactions(db: Db, removeIds: readonly string[], rows: readonly Transaction[]): void {
+export function replaceTransactions(
+  db: Db,
+  removeIds: readonly string[],
+  rows: readonly Transaction[],
+  meta: JournalMeta = { label: rows.length === 0 ? "Deleted transactions" : removeIds.length === 0 ? "Added transactions" : "Changed transactions" },
+): void {
   const removing = removeIds.length > 0 ? db.select().from(transactions).where(inArray(transactions.id, [...removeIds])).all() : [];
   if (removing.length !== new Set(removeIds).size) {
     const found = new Set(removing.map((r) => r.id));
@@ -86,6 +100,9 @@ export function replaceTransactions(db: Db, removeIds: readonly string[], rows: 
     }
   }
 
+  // The full rows being replaced (splits included), for the journal's record of "before".
+  const before = attachSplits(db, removing);
+
   db.transaction(() => {
     for (const batch of chunks([...removeIds], 500)) {
       // Splits go with their transaction through ON DELETE CASCADE.
@@ -95,7 +112,17 @@ export function replaceTransactions(db: Db, removeIds: readonly string[], rows: 
     // A validation error thrown here rolls the deletes back.
     assertValid(db, rows);
     writeRows(db, rows);
+    // Same database transaction: the journal and the tables move together or not at all.
+    recordChange(db, before, rows, meta);
   });
+}
+
+/** Full transactions (splits included) for the given ids, in id order. Missing ids are skipped. */
+export function getTransactionsByIds(db: Db, ids: readonly string[]): Transaction[] {
+  const unique = [...new Set(ids)];
+  const rows: (typeof transactions.$inferSelect)[] = [];
+  for (const batch of chunks(unique, 500)) rows.push(...db.select().from(transactions).where(inArray(transactions.id, batch)).all());
+  return attachSplits(db, rows.sort((a, b) => a.id.localeCompare(b.id)));
 }
 
 /** A transaction plus the other side of its transfer, if it has one. */
@@ -210,12 +237,14 @@ function attachSplits(db: Db, rows: TransactionRow[]): Transaction[] {
 /* ---------- Whole-ledger operations ---------- */
 
 /** Deletes every row. Used by the seed script and tests. */
+/** Deletes every row, and starts the journal afresh. Used by the seed script and tests. */
 export function clearLedger(db: Db): void {
   db.transaction((t) => {
     t.delete(transactionSplits).run();
     t.delete(transactions).run();
     t.delete(categories).run();
     t.delete(accounts).run();
+    resetJournal(db);
   });
 }
 
@@ -226,12 +255,12 @@ export interface LedgerSnapshot {
 }
 
 /** Replaces the whole ledger with `data`, atomically. */
-export function replaceLedger(db: Db, data: LedgerSnapshot): void {
+export function replaceLedger(db: Db, data: LedgerSnapshot, meta: JournalMeta = { label: "Loaded a new ledger" }): void {
   db.transaction(() => {
     clearLedger(db);
-    insertAccounts(db, data.accounts);
+    insertAccounts(db, data.accounts, meta);
     insertCategories(db, data.categories);
-    insertTransactions(db, data.transactions);
+    insertTransactions(db, data.transactions, meta);
   });
 }
 
