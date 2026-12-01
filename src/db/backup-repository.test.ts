@@ -7,6 +7,7 @@ import { clearEverything, exportAll, restoreAll } from "./backup-repository";
 import { openDatabase, type Db } from "./client";
 import { addRule } from "./category-repository";
 import { listAccounts, listTransactions } from "./repository";
+import { listScenarios, saveScenario } from "./scenario-repository";
 
 let db: Db;
 
@@ -41,6 +42,34 @@ describe("backup and restore", () => {
 
     restoreAll(db, data);
     expect(exportAll(db)).toEqual(before);
+  });
+
+  it("carries saved scenarios, and still reads backups made before they existed", () => {
+    // The full-ledger round trip is covered above; an empty ledger keeps the two restores here fast.
+    clearEverything(db);
+    saveScenario(db, {
+      id: "scn_car",
+      name: "New car",
+      horizonMonths: 36,
+      changes: [{ id: "chg_1", kind: "loan", label: "Car", principal: 15_000_00, aprBps: 790, termMonths: 60, startMonth: "2027-02", purchase: 18_000_00 }],
+      createdAt: "2026-11-26T00:00:00.000Z",
+      updatedAt: "2026-11-26T00:00:00.000Z",
+    });
+    const before = exportAll(db);
+    expect(before.scenarios).toHaveLength(1);
+    restoreAll(db, roundTrip(before));
+    expect(exportAll(db)).toEqual(before);
+
+    const older = { ...before };
+    delete older.scenarios;
+    restoreAll(db, roundTrip(older));
+    expect(listScenarios(db)).toEqual([]);
+
+    const tampered = makeBackup({ ...before, scenarios: [{ ...before.scenarios![0], horizonMonths: 7 }] }, "x");
+    expect(parseBackup(JSON.stringify(tampered))).toMatchObject({ ok: false, error: expect.stringContaining("scenarios[0] (scn_car): invalid horizonMonths") });
+    const badChange = JSON.parse(JSON.stringify(makeBackup(before, "x")));
+    badChange.data.scenarios[0].changes[0].termMonths = 0;
+    expect(parseBackup(JSON.stringify(badChange))).toMatchObject({ ok: false, error: expect.stringContaining("invalid changes") });
   });
 
   it("leaves current data untouched when the backup is invalid", () => {

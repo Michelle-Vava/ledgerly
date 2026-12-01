@@ -239,6 +239,16 @@ export const postings = sqliteTable(
   (t) => [index("postings_entry_idx").on(t.entryId), index("postings_ledger_idx").on(t.ledgerAccount)],
 );
 
+/** Saved "what if" scenarios. The changes are JSON, validated by src/domain/scenario.ts. */
+export const scenarios = sqliteTable("scenarios", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  horizonMonths: integer("horizon_months").notNull(),
+  changes: text("changes").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 /** App-wide preferences as key/value pairs (e.g. "mainCurrency" -> "EUR"). */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),

@@ -10,6 +10,7 @@ export const NAV_ITEMS = [
   { href: "/budgets", label: "Budgets" },
   { href: "/recurring", label: "Recurring" },
   { href: "/reports", label: "Reports" },
+  { href: "/scenarios", label: "Scenarios" },
   { href: "/categories", label: "Categories" },
   { href: "/rules", label: "Rules" },
   { href: "/import", label: "Import" },

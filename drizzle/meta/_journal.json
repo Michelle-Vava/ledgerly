@@ -57,6 +57,13 @@
       "when": 1796099629520,
       "tag": "0007_absurd_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796101378011,
+      "tag": "0008_married_giant_man",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import type { Db } from "./client";
 import { listSettings, setSetting } from "./account-repository";
 import { resetJournal, type JournalMeta } from "./journal-repository";
 import { listSchedules, insertSchedule } from "./recurring-repository";
+import { listScenarios, saveScenario } from "./scenario-repository";
 import { insertAccounts, insertCategories, insertTransactions, listAccounts, listCategories, listTransactions } from "./repository";
 import {
   accounts,
@@ -16,6 +17,7 @@ import {
   importBatches,
   importProfiles,
   recurringSchedules,
+  scenarios,
   settings,
   transactions,
 } from "./schema";
@@ -30,6 +32,7 @@ export function exportAll(db: Db): BackupData {
     rolloverCategoryIds: [...listRolloverCategoryIds(db)].sort(),
     schedules: listSchedules(db),
     settings: listSettings(db),
+    scenarios: listScenarios(db),
   };
 }
 
@@ -47,6 +50,7 @@ export function clearEverything(db: Db): void {
     db.delete(categories).run();
     db.delete(accounts).run();
     db.delete(settings).run();
+    db.delete(scenarios).run();
     // A wiped (or restored) ledger starts a new journal; its history went with it.
     resetJournal(db);
   });
@@ -70,5 +74,6 @@ export function restoreAll(db: Db, data: BackupData, meta: JournalMeta = { label
     for (const id of data.rolloverCategoryIds) setRollover(db, id, true);
     for (const s of data.schedules) insertSchedule(db, s);
     for (const [key, value] of Object.entries(data.settings)) setSetting(db, key, value);
+    for (const s of data.scenarios ?? []) saveScenario(db, s);
   });
 }

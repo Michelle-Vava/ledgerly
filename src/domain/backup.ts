@@ -9,6 +9,7 @@
 import { isISODate } from "@/lib/dates";
 import { isCurrencyCode } from "@/lib/money";
 import type { Budget } from "./budgets";
+import { HORIZONS, parseChanges, type Change } from "./scenario";
 import {
   ACCOUNT_TYPES,
   RECURRENCE_UNITS,
@@ -37,6 +38,17 @@ export interface BackupData {
   rolloverCategoryIds: string[];
   schedules: RecurringSchedule[];
   settings: Record<string, string>;
+  /** Saved what-if scenarios. Optional: backups made before scenarios existed don't have them. */
+  scenarios?: ScenarioBackup[];
+}
+
+export interface ScenarioBackup {
+  id: string;
+  name: string;
+  horizonMonths: number;
+  changes: Change[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Backup {
@@ -130,7 +142,16 @@ const SHAPES = {
     nextIndex: nonNegativeInt,
     createdAt: str,
   },
-} as const;
+  scenarios: {
+    id: nonEmpty,
+    name: nonEmpty,
+    horizonMonths: oneOf(HORIZONS),
+    // Each change is checked by the scenario engine's own rules (see readScenarios).
+    changes: (v) => Array.isArray(v) && parseChanges(JSON.stringify(v)).length === v.length,
+    createdAt: str,
+    updatedAt: str,
+  },
+} as const satisfies Record<string, Record<string, Check>>;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -160,6 +181,7 @@ function readList<T>(name: string, value: unknown, shape: Record<string, Check>,
     if (name === "transactions") {
       clean.splits = (item.splits as Record<string, unknown>[]).map((s) => ({ categoryId: s.categoryId, amount: s.amount, memo: s.memo }));
     }
+    if (name === "scenarios") clean.changes = parseChanges(JSON.stringify(item.changes));
     out.push(clean as T);
   });
   return out;
@@ -190,6 +212,7 @@ export function parseBackup(json: string): { ok: true; backup: Backup } | { ok: 
     rolloverCategoryIds: Array.isArray(d.rolloverCategoryIds) && d.rolloverCategoryIds.every(nonEmpty) ? (d.rolloverCategoryIds as string[]) : (problems.push("“rolloverCategoryIds” is not a list of ids."), []),
     schedules: readList<RecurringSchedule>("schedules", d.schedules, SHAPES.schedules, problems),
     settings: isRecord(d.settings) && Object.values(d.settings).every(str) ? { ...(d.settings as Record<string, string>) } : (problems.push("“settings” is not a map of text values."), {}),
+    scenarios: d.scenarios === undefined ? [] : readList<ScenarioBackup>("scenarios", d.scenarios, SHAPES.scenarios, problems),
   };
 
   for (const [name, list] of [
@@ -198,6 +221,7 @@ export function parseBackup(json: string): { ok: true; backup: Backup } | { ok: 
     ["transactions", data.transactions],
     ["rules", data.rules],
     ["schedules", data.schedules],
+    ["scenarios", data.scenarios ?? []],
   ] as const) {
     const ids = list.map((r) => r.id);
     const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);

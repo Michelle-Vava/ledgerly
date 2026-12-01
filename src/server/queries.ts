@@ -40,6 +40,8 @@ import { checkJournal, listOperations, trialBalance, type JournalCheck, type Tri
 import { undoProblem } from "@/db/activity-repository";
 import { changesOf, describeChange } from "@/domain/journal";
 import { requireSession } from "@/server/session";
+import { getScenario, listScenarios, type SavedScenario } from "@/db/scenario-repository";
+import { buildBaseline, project, summarize as summarizeScenario, type Baseline } from "@/domain/scenario";
 import { getOpenReconciliation, listCompletedReconciliations, selectedIds } from "@/db/reconcile-repository";
 import { candidates as candidateTransactions, reconciledBalance, type Reconciliation } from "@/domain/reconcile";
 import {
@@ -599,6 +601,55 @@ export async function getActivityView(): Promise<ActivityView> {
     trialBalance: trialBalance(db).map((l) => ({ ...l, ...nameOf(l.ledgerAccount) })),
     canWrite: session.role !== "viewer",
   };
+}
+
+export interface ScenariosView {
+  baseline: Baseline;
+  scenarios: (SavedScenario & { endNetWorth: number; baselineEndNetWorth: number })[];
+  canWrite: boolean;
+}
+
+async function loadBaseline(): Promise<Baseline> {
+  const db = await getDb();
+  const accounts = listAccounts(db);
+  return buildBaseline({
+    today: todayISO(),
+    currency: budgetCurrency(accounts, preferredCurrency(db)),
+    accounts,
+    categories: listCategories(db),
+    transactions: listTransactions(db),
+    schedules: listSchedules(db),
+  });
+}
+
+export async function getScenariosView(): Promise<ScenariosView> {
+  await connection();
+  const session = await requireSession();
+  const db = await getDb();
+  const baseline = await loadBaseline();
+  return {
+    baseline,
+    canWrite: session.role !== "viewer",
+    scenarios: listScenarios(db).map((s) => ({
+      ...s,
+      endNetWorth: summarizeScenario(project(baseline, s.changes, s.horizonMonths)).endNetWorth,
+      baselineEndNetWorth: summarizeScenario(project(baseline, [], s.horizonMonths)).endNetWorth,
+    })),
+  };
+}
+
+export interface ScenarioEditView {
+  baseline: Baseline;
+  scenario: SavedScenario;
+  canWrite: boolean;
+}
+
+export async function getScenarioEditView(id: string): Promise<ScenarioEditView | null> {
+  await connection();
+  const session = await requireSession();
+  const scenario = getScenario(await getDb(), id);
+  if (!scenario) return null;
+  return { baseline: await loadBaseline(), scenario, canWrite: session.role !== "viewer" };
 }
 
 /** Sum of balances split into what you own and what you owe, per currency. */
